@@ -1,7 +1,7 @@
-/* Presupuestos Herrería · v0.1.0 (prueba)
+/* Presupuestos Herrería · v0.3.0
    Los datos quedan guardados en este dispositivo (IndexedDB) hasta que se conecte una base de datos. */
 'use strict';
-const VERSION = '0.1.0';
+const VERSION = '0.3.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(+n || 0).toLocaleString('es-UY');
@@ -9,7 +9,7 @@ const fm2 = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('es-UY', { m
 const num = v => { const x = parseFloat(String(v ?? '').replace(/\./g, '').replace(',', '.')); return isFinite(x) ? x : 0; };
 const numd = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : 0; }; // decimales con coma o punto
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const fecha = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '—';
 const dias = iso => iso ? Math.floor((Date.now() - new Date(iso + 'T12:00:00').getTime()) / 864e5) : 999;
 
@@ -28,7 +28,7 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 function estadoVacio() {
   return {
     v: 1, seq: 0, usuarios: [], materiales: [], clientes: [], presupuestos: [],
-    empresa: { nombre: '', tel: '', direccion: '', condiciones: 'Seña 50 % al aceptar. Saldo contra entrega.', validez: 10, iva: 22, valorHora: 650, margen: 15, kerf: 3, entrega: 12 }
+    empresa: { nombre: '', tel: '', direccion: '', condiciones: 'Seña 50 % al aceptar. Saldo contra entrega.', moModo: 'horas', moFactor: 100, validez: 10, iva: 22, valorHora: 650, margen: 15, kerf: 3, entrega: 12 }
   };
 }
 function materialesEjemplo() {
@@ -47,8 +47,16 @@ function materialesEjemplo() {
     un('cerr', 'Cerradura de portón', 'unidad', 1450), un('bisa', 'Bisagra de pomela 3/4" x 10 cm', 'unidad', 120),
     un('pasa', 'Pasador', 'unidad', 350), un('lanza', 'Punta de lanza', 'unidad', 45), un('grampa', 'Grampa para amurar', 'unidad', 35),
     un('antiox', 'Antióxido', 'litro', 540), un('esmalte', 'Esmalte sintético', 'litro', 690),
-    un('electr', 'Electrodos y alambre (juego)', 'unidad', 600), un('disco', 'Disco de corte', 'unidad', 150)
+    un('electr', 'Electrodos y alambre (juego)', 'unidad', 600), un('disco', 'Disco de corte', 'unidad', 150),
+    ...materialesNuevos()
   ];
+}
+function materialesNuevos() {
+  const f = hoy(), P = 'Proveedor ejemplo';
+  const un = (id, nombre, tipo, unidad) => ({ id, nombre, tipo, largo: 0, barra: 0, metro: 0, unidad, proveedor: P, act: f });
+  return [un('ch32', 'Chapa 3,2 mm (1,22 × 2,44 m)', 'hoja', 9800), un('chim', 'Caño de chimenea 4" × 1 m', 'unidad', 1200),
+    un('refr', 'Ladrillo refractario', 'unidad', 180), un('manija', 'Manija para puerta de estufa', 'unidad', 250),
+    un('altatemp', 'Pintura alta temperatura', 'litro', 1400), un('regaton', 'Regatón', 'unidad', 25), un('placa', 'Placa base para poste', 'unidad', 180)];
 }
 const TIPOS = { perfil: 'Perfil (barra)', hoja: 'Chapa (hoja)', unidad: 'Unidad', litro: 'Litro' };
 const ROLES = { dueno: 'Dueño', presupuesta: 'Presupuesta', taller: 'Taller' };
@@ -71,6 +79,11 @@ const PLANT = {
   batiente: { nombre: 'Portón batiente (2 hojas)', ic: '◫', def: { ancho: 3.0, alto: 1.8, relleno: 'barrotes', sep: 0.12, marco: 'c4040', barrote: 'c2020', tablilla: 't4020', travesano: 1, hojas: 2 } },
   reja: { nombre: 'Reja de ventana', ic: '▦', def: { ancho: 1.2, alto: 1.0, relleno: 'barrotes', sep: 0.11, marco: 'pl114', barrote: 'r12', tablilla: 'pl1', travesano: 0, cantidad: 1 } },
   baranda: { nombre: 'Baranda', ic: '┅', def: { largo: 6, alto: 0.9, postes: 1.5, sep: 0.11, pasamanos: 'cr112', poste: 'c4040', barrote: 'c2020', inferior: 'c3030' } },
+  mesa: { nombre: 'Mesa (estructura)', ic: '╥', def: { largo: 1.8, ancho: 0.9, alto: 0.75, pata: 'c4040', marco: 'c4040', inferior: 'c3030', travesano: 1 } },
+  estanteria: { nombre: 'Estantería', ic: '☰', def: { ancho: 0.9, alto: 1.8, prof: 0.35, estantes: 5, montante: 'ang1', estante: 'ang1' } },
+  estufa: { nombre: 'Estufa a leña de chapa', ic: '♨', def: { ancho: 0.5, prof: 0.45, alto: 0.7, pata: 'c3030' } },
+  brasero: { nombre: 'Fogonero / brasero', ic: '◒', def: { lado: 0.8, alto: 0.35, pata: 'c3030' } },
+  pergola: { nombre: 'Pérgola', ic: '⊓', def: { largo: 4, ancho: 3, alto: 2.4, postes: 2, sep: 0.4, poste: 'c6040', viga: 'c6040', correa: 't4020' } },
   libre: { nombre: 'Trabajo libre (medir a mano)', ic: '✎', def: {} }
 };
 function generar(pl, p) {
@@ -114,14 +127,37 @@ function generar(pl, p) {
     P(p.poste, p.alto + 0.1, np, 'postes');
     P(p.barrote, p.alto - 0.12, Math.floor(p.largo / p.sep) - np, 'barrotes');
     U('grampa', np * 2, '');
+  } else if (pl === 'mesa') {
+    P(p.pata, p.alto - 0.03, 4, 'patas'); P(p.marco, p.largo, 2, 'marco largo'); P(p.marco, p.ancho - 2 * E, 2, 'marco corto');
+    if (p.travesano) P(p.inferior, p.largo - 2 * E, 2, 'travesaño bajo');
+    P('pl1', 0.1, 6, 'planchuelas para fijar la tapa'); U('regaton', 4, '');
+  } else if (pl === 'estanteria') {
+    const n = Math.max(1, Math.round(p.estantes || 1));
+    P(p.montante, p.alto, 4, 'montantes'); P(p.estante, p.ancho, 2 * n, 'largueros de estante'); P(p.estante, p.prof, 2 * n, 'laterales de estante');
+    U('regaton', 4, '');
+  } else if (pl === 'estufa') {
+    const area = 2 * (p.ancho * p.alto) + 2 * (p.prof * p.alto) + 2 * (p.ancho * p.prof);
+    U('ch32', Math.ceil(area / (1.22 * 2.44) * 1.15), 'cuerpo de la estufa');
+    P(p.pata, 0.15, 4, 'patas'); P('ang1', 2 * (p.ancho * 0.6 + p.alto * 0.5), 1, 'marco de la puerta');
+    U('chim', 2, 'salida de humo'); U('refr', Math.ceil((p.ancho * p.prof + 2 * p.prof * p.alto * 0.5) / (0.23 * 0.115)), 'piso y laterales');
+    U('bisa', 2, 'puerta'); U('manija', 1, ''); U('altatemp', 1, '');
+  } else if (pl === 'brasero') {
+    U('ch32', Math.ceil((p.lado * p.lado + 4 * p.lado * p.alto) / (1.22 * 2.44) * 1.15), 'cuerpo');
+    P('ang1', 4 * p.lado, 1, 'borde superior'); P(p.pata, 0.2, 4, 'patas'); U('altatemp', 1, '');
+  } else if (pl === 'pergola') {
+    const pl2 = Math.max(1, Math.ceil(p.largo / p.postes)) + 1;
+    P(p.poste, p.alto, pl2 * 2, 'postes'); P(p.viga, p.largo, 2, 'vigas'); P(p.correa, p.ancho + 0.2, Math.floor(p.largo / p.sep) + 1, 'correas');
+    U('placa', pl2 * 2, '');
   }
   if (chapaArea > 0) U(p.relleno === 'perforada' ? 'chp' : 'chl', Math.ceil(chapaArea / (1.22 * 2.44) * 1.1), 'relleno');
   // terminación y consumibles estimados
   const metros = pz.reduce((a, x) => a + x.largo * x.cant, 0), piezas = pz.reduce((a, x) => a + x.cant, 0);
   const sup = metros * 0.1 + chapaArea * 2;
   const litros = Math.max(1, Math.ceil(sup * 2 / 10));
-  if (metros > 0) { U('antiox', litros, 'estimado'); U('esmalte', litros, 'estimado'); U('electr', Math.max(1, Math.ceil(metros / 80)), ''); U('disco', Math.max(1, Math.ceil(piezas / 15)), ''); }
-  const horas = Math.max(2, Math.ceil(piezas * 0.25 + metros * 0.05 + chapaArea * 0.5));
+  const fuego = pl === 'estufa' || pl === 'brasero';
+  if (metros > 0 && !fuego) { U('antiox', litros, 'estimado'); U('esmalte', litros, 'estimado'); }
+  if (metros > 0) { U('electr', Math.max(1, Math.ceil(metros / 80)), ''); U('disco', Math.max(1, Math.ceil(piezas / 15)), ''); }
+  const horas = Math.max(2, Math.ceil(piezas * 0.25 + metros * 0.05 + chapaArea * 0.5 + (pl === 'estufa' ? 8 : pl === 'brasero' ? 3 : 0)));
   // si un material de la plantilla no existe en la lista, se deja igual y se marca como faltante
   return { pz, un, horas };
 }
@@ -174,11 +210,13 @@ function calcular(p) {
   const mat$ = perfiles.reduce((a, r) => a + r.costo, 0) + unidades.reduce((a, r) => a + r.costo, 0);
   const soloBarras = perfiles.reduce((a, r) => a + r.costoBarras, 0) + unidades.reduce((a, r) => a + r.costo, 0);
   const margen = Math.round(mat$ * (p.margen ?? st.empresa.margen) / 100);
-  const mo = Math.round((p.horas || 0) * (p.valorHora ?? st.empresa.valorHora));
+  const hierro$ = perfiles.reduce((a, r) => a + r.costo, 0) + unidades.filter(r => r.m.tipo === 'hoja' || r.m.tipo === 'perfil').reduce((a, r) => a + r.costo, 0);
+  const moModo = p.moModo || st.empresa.moModo || 'horas', moFactor = p.moFactor ?? st.empresa.moFactor ?? 100;
+  const mo = moModo === 'hierro' ? Math.round(hierro$ * moFactor / 100) : Math.round((p.horas || 0) * (p.valorHora ?? st.empresa.valorHora));
   const coloc = Math.round(p.colocacion || 0);
   const sub = mat$ + margen + mo + coloc;
   const iva = Math.round(sub * (p.iva ?? st.empresa.iva) / 100);
-  return { perfiles, unidades, faltan, mat$, soloBarras, margen, mo, coloc, sub, iva, total: sub + iva };
+  return { perfiles, unidades, faltan, mat$, soloBarras, margen, mo, moModo, moFactor, hierro$, coloc, sub, iva, total: sub + iva };
 }
 function compraTexto(r) {
   const a = [];
@@ -198,9 +236,16 @@ function dibujo(rel, w = 220, h = 130) {
   if (rel === 'lanza') { for (let x = x0 + 12; x < x0 + W; x += 14) o += L(x, y0 - 6, x, y0 + H) + `<path d="M${x - 4} ${y0 - 4}L${x} ${y0 - 12}L${x + 4} ${y0 - 4}Z" fill="#2B3137"/>`; o += L(x0, y0 + 18, x0 + W, y0 + 18, 3) + L(x0, y0 + H - 14, x0 + W, y0 + H - 14, 3); }
   if (rel === 'mixto') { o += `<rect x="${x0 + 4}" y="${y0 + H * .55}" width="${W - 8}" height="${H * .45 - 4}" fill="#6A747E"/>`; for (let x = x0 + 12; x < x0 + W; x += 12) o += L(x, y0, x, y0 + H * .55); }
   if (rel === 'baranda') { o = L(10, 30, w - 10, 30, 5) + L(10, h - 24, w - 10, h - 24, 3); for (let x = 16; x < w - 10; x += 9) o += L(x, 30, x, h - 24, 2); for (const x of [10, w / 2, w - 10]) o += L(x, 26, x, h - 10, 5); }
+  const B = h - 8;
+  if (rel === 'mesa') { o = `<rect x="22" y="${h * .28}" width="${w - 44}" height="9" fill="#9C7A54"/>` + L(30, h * .28 + 9, 30, B, 5) + L(w - 30, h * .28 + 9, w - 30, B, 5) + L(46, h * .28 + 9, 46, B - 6, 4) + L(w - 46, h * .28 + 9, w - 46, B - 6, 4) + L(30, B - 22, w - 30, B - 22, 3); }
+  if (rel === 'estanteria') { o = L(w * .28, 8, w * .28, B, 4) + L(w * .72, 8, w * .72, B, 4); for (let i = 0; i < 5; i++) { const y = 14 + i * (B - 20) / 4; o += `<rect x="${w * .28}" y="${y - 3}" width="${w * .44}" height="6" fill="#9C7A54"/>`; } }
+  if (rel === 'estufa') { const x = w / 2 - 34; o = `<rect x="${x}" y="${h * .3}" width="68" height="${B - h * .3 - 10}" rx="4" fill="#2B3137"/><rect x="${x + 12}" y="${h * .42}" width="44" height="34" rx="3" fill="#E8772E" opacity=".85"/><rect x="${w / 2 - 6}" y="6" width="12" height="${h * .3 - 6}" fill="#4A535C"/>` + L(x + 6, B - 10, x + 6, B, 4) + L(x + 62, B - 10, x + 62, B, 4); }
+  if (rel === 'brasero') { o = `<path d="M${w / 2 - 52} ${h * .45}L${w / 2 + 52} ${h * .45}L${w / 2 + 40} ${B - 16}L${w / 2 - 40} ${B - 16}Z" fill="#2B3137"/><path d="M${w / 2 - 20} ${h * .45}Q${w / 2} ${h * .1} ${w / 2 + 20} ${h * .45}Z" fill="#E8772E"/>` + L(w / 2 - 34, B - 16, w / 2 - 40, B, 4) + L(w / 2 + 34, B - 16, w / 2 + 40, B, 4); }
+  if (rel === 'pergola') { o = ''; for (const x of [24, w / 2, w - 24]) o += L(x, 26, x, B, 5); o += L(14, 26, w - 14, 26, 6); for (let x = 20; x < w - 14; x += 12) o += L(x, 16, x + 6, 30, 3); }
   o += `<line x1="4" y1="${h - 8}" x2="${w - 4}" y2="${h - 8}" stroke="#8A939C" stroke-width="2"/>`;
   return `<svg viewBox="0 0 ${w} ${h}">${o}</svg>`;
 }
+const MODELOS_CAT = ['Portones y rejas', 'Muebles', 'Estufas y fuego', 'Exterior'];
 const MODELOS = [
   ['corredizo', 'barrotes', 'Portón corredizo de barrotes', 'Clásico, barato y fácil de pintar'],
   ['corredizo', 'tablillas', 'Portón corredizo de tablillas', 'Moderno, tapa la vista'],
@@ -210,7 +255,21 @@ const MODELOS = [
   ['batiente', 'perforada', 'Portón batiente perforado', 'Chapa perforada con marco'],
   ['reja', 'barrotes', 'Reja de ventana', 'Planchuela y redondo 12 mm'],
   ['reja', 'tablillas', 'Reja de tablillas', 'Planchuela horizontal'],
-  ['baranda', 'baranda', 'Baranda con barrotes', 'Pasamanos redondo y postes']
+  ['baranda', 'baranda', 'Baranda con barrotes', 'Pasamanos redondo y postes'],
+  ['mesa', 'mesa', 'Mesa industrial', 'Hierro y tapa de madera', 'Muebles'],
+  ['estanteria', 'estanteria', 'Estantería industrial', 'Ángulo y tablas de madera', 'Muebles'],
+  ['estufa', 'estufa', 'Estufa a leña de chapa', 'Chapa 3,2 mm y ladrillo refractario', 'Estufas y fuego'],
+  ['brasero', 'brasero', 'Fogonero para el patio', 'Chapa gruesa y pintura alta temperatura', 'Estufas y fuego'],
+  ['pergola', 'pergola', 'Pérgola de hierro', 'Postes, vigas y correas', 'Exterior'],
+  ['baranda', 'baranda', 'Baranda de balcón', 'Pasamanos y barrotes', 'Exterior']
+].map(m => m.length === 5 ? m : [...m, 'Portones y rejas']);
+const IDEAS = [
+  ['Portones de marco negro con madera', 'Marco de hierro negro mate con tablillas de madera o símil madera. Es de lo que más se ve este año.', 'corredizo', 'tablillas', 'portón marco hierro negro tablas madera'],
+  ['Muebles industriales a medida', 'Mesas, estanterías y bancos de hierro con madera, en estilo minimalista o rústico.', 'mesa', null, 'muebles industriales hierro y madera'],
+  ['Chapa perforada y corte láser', 'Portones, frentes y divisores con dibujos calados en la chapa.', 'batiente', 'perforada', 'portón chapa calada corte láser diseño'],
+  ['Estufas y fogoneros de chapa', 'Salamandras, fogoneros y parrillas para el patio, con pintura de alta temperatura.', 'estufa', null, 'salamandra estufa a leña chapa herrería'],
+  ['Pérgolas y cerramientos', 'Pérgolas de hierro para terrazas y estacionamientos, con techo de policarbonato o tablas.', 'pergola', null, 'pérgola de hierro moderna'],
+  ['Barandas minimalistas', 'Barandas de planchuela fina o con cables, para escaleras y balcones.', 'baranda', null, 'baranda minimalista hierro planchuela']
 ];
 
 /* ---------- interfaz ---------- */
@@ -228,13 +287,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ma
 function menu() {
   const it = yo.rol === 'taller'
     ? [['inicio', '⌂', 'Inicio'], ['corte', '✂', 'Lista de corte']]
-    : [['inicio', '⌂', 'Inicio'], ['presupuestos', '▤', 'Presupuestos'], ['nuevo', '＋', 'Nuevo presupuesto'], ['precios', '▦', 'Materiales y precios'], ['modelos', '✦', 'Modelos sugeridos'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']]
+    : [['inicio', '⌂', 'Inicio'], ['presupuestos', '▤', 'Presupuestos'], ['nuevo', '＋', 'Nuevo presupuesto'], ['precios', '▦', 'Materiales y precios'], ['modelos', '✦', 'Modelos e ideas'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']]
       .concat(can('usuarios') ? [['usuarios', '⚙', 'Usuarios y ajustes']] : []);
   const r = ruta[0] === 'p' ? 'presupuestos' : ruta[0];
   const sb = it.map(([h, i, t]) => `<a data-go="${h}" class="${r === h ? 'on' : ''}"><span>${i}</span>${t}</a>`).join('');
   const bnIt = yo.rol === 'taller' ? it.concat([['mas', '≡', 'Más']]) : [it[0], it[1], it[2], it[3], ['mas', '≡', 'Más']];
-  const bn = bnIt.map(([h, i, t]) => `<a data-go="${h}" class="${r === h || (h === 'mas' && ['modelos', 'corte', 'clientes', 'usuarios', 'mas'].includes(r)) ? 'on' : ''}"><b>${i}</b>${t.replace(' presupuesto', '').replace('Materiales y precios', 'Precios').replace('Presupuestos', 'Lista')}</a>`).join('');
-  return { sb: `<div class="sb"><div class="lg"><div class="lgi">H</div><div><b>Presupuestos Herrería</b><span>versión ${VERSION} · prueba</span></div></div>${sb}
+  const bn = bnIt.map(([h, i, t]) => `<a data-go="${h}" class="${h === 'nuevo' ? 'fab ' : ''}${r === h || (h === 'mas' && ['modelos', 'corte', 'clientes', 'usuarios', 'mas'].includes(r)) ? 'on' : ''}"><b>${i}</b>${t.replace(' presupuesto', '').replace('Materiales y precios', 'Precios').replace('Presupuestos', 'Lista')}</a>`).join('');
+  const tit = { inicio: 'Inicio', presupuestos: 'Presupuestos', p: 'Presupuesto', precios: 'Materiales y precios', modelos: 'Modelos e ideas', corte: 'Lista de corte', clientes: 'Clientes', usuarios: 'Usuarios y ajustes', mas: 'Más' }[ruta[0]] || 'Presupuestos Herrería';
+  const tb = `<div class="tb noprint"><div class="lgi">H</div><b>${tit}</b><div class="av" data-go="mas">${esc((yo.nombre || '?').slice(0, 1).toUpperCase())}</div></div>`;
+  return { tb, sb: `<div class="sb"><div class="lg"><div class="lgi">H</div><div><b>Presupuestos Herrería</b><span>versión ${VERSION}</span></div></div>${sb}
 <div class="us"><b>${esc(yo.nombre)}</b>${ROLES[yo.rol]}<div style="margin-top:8px"><a data-act="salir" style="padding:4px 0;color:#9AA2AA">Cambiar de usuario</a></div></div></div>`, bn: `<div class="bn">${bn}</div>` };
 }
 function render() {
@@ -246,9 +307,9 @@ function render() {
   if (yo.rol === 'taller' && !['inicio', 'corte', 'mas'].includes(ruta[0])) ruta = ['corte'];
   const v = VISTAS[ruta[0]] || VISTAS.inicio;
   const m = menu();
-  root.innerHTML = `<div class="app">${m.sb}<div class="mn">
-<div class="banner noprint">Versión de prueba: los datos y usuarios quedan guardados solo en este dispositivo. Para que varias personas entren desde sus celulares con los mismos datos falta conectar la base de datos.</div>
-${v()}</div></div>${m.bn}`;
+  const html = v();
+  root.innerHTML = `${m.tb}<div class="app">${m.sb}<div class="mn">
+${html}</div></div>${m.bn}`;
   if (ruta[0] === 'p' && ruta[2] === 'plano') initPlano();
   window.scrollTo(0, 0);
 }
@@ -264,7 +325,7 @@ function vPrimerUso() {
 <label class="f">Nombre de la herrería (sale en el presupuesto)</label><input type="text" id="pu-emp">
 <label style="display:flex;gap:8px;align-items:center;margin:12px 0;font-size:13px"><input type="checkbox" id="pu-ej" checked style="width:auto"> Cargar precios de ejemplo para probar</label>
 <button class="bt pr" style="width:100%" data-act="primerUso">Empezar</button>
-<div class="sm" style="color:#9AA2AA;margin-top:12px">Por ahora todo queda guardado en este dispositivo.</div></div></div>`;
+</div></div>`;
 }
 ACT.primerUso = async () => {
   const n = $('#pu-nombre').value.trim(), e = $('#pu-email').value.trim(), pin = $('#pu-pin').value.trim();
@@ -304,10 +365,13 @@ function vInicio() {
     ['Esperando respuesta', esperando.length, viejos.length ? viejos.length + ' con más de 7 días' : 'Ninguno atrasado', viejos.length ? 'wa' : 'mut'],
     ['Precios con más de 30 días', pv.length, pv.length ? 'Conviene actualizarlos' : 'Lista al día', pv.length ? 'er' : 'ok']];
   const col = { mut: '#6A747E', ok: '#1D7A3A', wa: '#8A5A00', er: '#B02A1B' };
-  return `<div class="hd"><div><h1>Inicio</h1><p>${esc(st.empresa.nombre)}</p></div>${can('presupuestar') ? '<a class="bt pr" data-go="nuevo">＋ Nuevo presupuesto</a>' : ''}</div>
-<div class="g g4 kp" style="margin-bottom:14px">${kp.map(([a, b, c, k]) => `<div class="cd" style="margin:0"><div class="mut sm">${a}</div><div class="k">${b}</div><div class="sm" style="color:${col[k]}">${c}</div></div>`).join('')}</div>
+  const hora = new Date().getHours(), saludo = hora < 12 ? 'Buen día' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
+  return `<div class="hd solod"><div><h1>Inicio</h1><p>${esc(st.empresa.nombre)}</p></div>${can('presupuestar') ? '<a class="bt pr" data-go="nuevo">＋ Nuevo presupuesto</a>' : ''}</div>
+<div class="hero solom"><div class="hi">${saludo}, ${esc(yo.nombre)}</div><div class="nm">${esc(st.empresa.nombre || 'Presupuestos Herrería')}</div>${can('presupuestar') ? '<a class="bt pr" data-go="nuevo">＋ Nuevo presupuesto</a>' : ''}</div>
+<div class="g g4 kp" style="margin-bottom:14px">${kp.map(([a, b, c, k]) => `<div class="kpi"><div class="l">${a}</div><div class="v">${b}</div><div class="s" style="color:${col[k]}">${c}</div></div>`).join('')}</div>
 ${!st.materiales.length ? `<div class="note">Todavía no hay materiales en la lista de precios. <a data-go="precios" href="#">Cargalos acá</a>, a mano o desde un Excel.</div>` : ''}
-<div class="cd"><h3>Presupuestos recientes</h3>${tablaPres(ps.slice().sort((a, b) => b.num - a.num).slice(0, 8))}</div>`;
+<div class="sec solom">Recientes</div><div class="cd solod"><h3>Presupuestos recientes</h3>${tablaPres(ps.slice().sort((a, b) => b.num - a.num).slice(0, 8))}</div>
+<div class="solom">${listaPres(ps.slice().sort((a, b) => b.num - a.num).slice(0, 8))}</div>`;
 }
 function tablaPres(lista) {
   if (!lista.length) return '<div class="mut">Todavía no hay presupuestos.</div>';
@@ -316,12 +380,27 @@ function tablaPres(lista) {
     return `<tr data-go="p/${p.id}/datos" style="cursor:pointer"><td>${String(p.num).padStart(4, '0')}</td><td>${esc(c ? c.nombre : '—')}<div class="mut sm">${fecha(p.fecha)}</div></td><td class="hidem">${esc(titulo(p))}</td><td class="n"><b>${fmt(calcular(p).total)}</b></td><td><span class="pl ${e[1]}">${e[0]}${p.estado === 'enviado' ? ' hace ' + dias(p.enviado || p.fecha) + ' d' : ''}</span></td></tr>`;
   }).join('')}</table></div>`;
 }
+const ICONO = Object.fromEntries(Object.entries(PLANT).map(([k, v]) => [k, v.ic]));
+const dibDe = p => ['baranda', 'mesa', 'estanteria', 'estufa', 'brasero', 'pergola'].includes(p.plantilla) ? p.plantilla : (p.params?.relleno || 'barrotes');
+function listaPres(lista) {
+  if (!lista.length) return '<div class="cd mut">Todavía no hay presupuestos. Tocá ＋ para armar el primero.</div>';
+  return `<div class="lst">${lista.map(p => {
+    const c = cli(p.cliente), e = ESTADOS[p.estado] || ESTADOS.borrador;
+    return `<a class="it" data-go="p/${p.id}/datos"><div class="ic">${ICONO[p.plantilla] || '▭'}</div><div class="tx"><b>${esc(c ? c.nombre : 'Sin cliente')}</b><span>N.º ${String(p.num).padStart(4, '0')} · ${esc(titulo(p))}</span></div>
+<div class="mo"><b>$ ${fmt(calcular(p).total)}</b><span class="pl ${e[1]}" style="margin-top:4px">${e[0]}</span></div></a>`;
+  }).join('')}</div>`;
+}
 function titulo(p) {
   const t = PLANT[p.plantilla], q = p.params || {};
   if (!t) return p.titulo || 'Trabajo';
   if (p.titulo) return p.titulo;
   if (p.plantilla === 'baranda') return `Baranda ${fm2(q.largo)} m`;
   if (p.plantilla === 'libre') return 'Trabajo a medida';
+  if (p.plantilla === 'mesa') return `Mesa ${fm2(q.largo)} × ${fm2(q.ancho)} m`;
+  if (p.plantilla === 'estanteria') return `Estantería ${fm2(q.ancho)} × ${fm2(q.alto)} m`;
+  if (p.plantilla === 'estufa') return `Estufa a leña ${fm2(q.ancho)} × ${fm2(q.alto)} m`;
+  if (p.plantilla === 'brasero') return `Fogonero ${fm2(q.lado)} m`;
+  if (p.plantilla === 'pergola') return `Pérgola ${fm2(q.largo)} × ${fm2(q.ancho)} m`;
   return `${t.nombre.replace(' (2 hojas)', '')} ${fm2(q.ancho)} × ${fm2(q.alto)} m`;
 }
 
@@ -330,9 +409,9 @@ function vPresupuestos() {
   const f = ui.filtro, q = ui.q.toLowerCase();
   const l = st.presupuestos.filter(p => (f === 'todos' || p.estado === f) && (!q || (cli(p.cliente)?.nombre || '').toLowerCase().includes(q) || titulo(p).toLowerCase().includes(q) || String(p.num).includes(q))).sort((a, b) => b.num - a.num);
   return `<div class="hd"><div><h1>Presupuestos</h1><p>${st.presupuestos.length} en total</p></div>${can('presupuestar') ? '<a class="bt pr" data-go="nuevo">＋ Nuevo</a>' : ''}</div>
-<div class="row" style="margin-bottom:12px"><input type="text" placeholder="Buscar por cliente, trabajo o número" value="${esc(ui.q)}" data-in="buscar" style="max-width:340px">
-${[['todos', 'Todos'], ...Object.entries(ESTADOS).map(([k, v]) => [k, v[0]])].map(([k, t]) => `<a class="pl ${f === k ? 'bl' : 'nu'}" data-act="filtro" data-v="${k}" style="cursor:pointer;padding:6px 10px">${t}</a>`).join('')}</div>
-<div class="cd">${tablaPres(l)}</div>`;
+<input type="text" placeholder="Buscar por cliente, trabajo o número" value="${esc(ui.q)}" data-in="buscar" style="max-width:420px;margin-bottom:10px">
+<div class="tabs">${[['todos', 'Todos'], ...Object.entries(ESTADOS).map(([k, v]) => [k, v[0]])].map(([k, t]) => `<a data-act="filtro" data-v="${k}" class="${f === k ? 'on' : ''}">${t}</a>`).join('')}</div>
+<div class="cd solod">${tablaPres(l)}</div><div class="solom">${listaPres(l)}</div>`;
 }
 IN.buscar = el => { ui.q = el.value; render(); };
 ACT.filtro = el => { ui.filtro = el.dataset.v; render(); };
@@ -342,7 +421,7 @@ function nuevoPres(pl = 'corredizo', rel) {
   st.seq = Math.max(st.seq, ...st.presupuestos.map(p => p.num), 0) + 1;
   const params = JSON.parse(JSON.stringify(PLANT[pl].def));
   if (rel && params.relleno !== undefined) params.relleno = rel;
-  const p = { id: uid(), num: st.seq, fecha: hoy(), autor: yo.id, cliente: '', obra: '', plantilla: pl, params, piezas: [], unidades: [], precios: {}, compra: 'barato', horas: 0, colocacion: 0, estado: 'borrador', mostrarDetalle: false, notas: '' };
+  const p = { id: uid(), num: st.seq, fecha: hoy(), autor: yo.id, moModo: st.empresa.moModo || 'horas', cliente: '', obra: '', plantilla: pl, params, piezas: [], unidades: [], precios: {}, compra: 'barato', horas: 0, colocacion: 0, estado: 'borrador', mostrarDetalle: false, notas: '' };
   aplicarPlantilla(p);
   st.presupuestos.push(p); save(); return p;
 }
@@ -362,11 +441,13 @@ function vEditor() {
   const tab = ruta[2] || 'datos', ed = can('presupuestar');
   const tabs = [['datos', '1. Trabajo'], ['plano', '2. Plano y medidas'], ['materiales', '3. Materiales'], ['presupuesto', '4. Presupuesto'], ['cortes', 'Lista de corte']];
   const e = ESTADOS[p.estado] || ESTADOS.borrador;
-  const head = `<div class="hd"><div><h1>N.º ${String(p.num).padStart(4, '0')} · ${esc(titulo(p))}</h1><p>${esc(cli(p.cliente)?.nombre || 'Sin cliente')} · ${fecha(p.fecha)} · <span class="pl ${e[1]}">${e[0]}</span></p></div>
+  const sig = { datos: ['plano', 'Medidas →'], plano: ['materiales', 'Materiales →'], materiales: ['presupuesto', 'Presupuesto →'], presupuesto: ['print', 'PDF'], cortes: ['presupuesto', 'Presupuesto'] }[tab] || ['materiales', 'Materiales →'];
+  const totbar = `<div class="totbar noprint"><div><div class="l">Total con IVA</div><div class="v">$ ${fmt(calcular(p).total)}</div></div><a class="bt pr" data-go="${sig[0] === 'print' ? 'print/' + p.id : 'p/' + p.id + '/' + sig[0]}">${sig[1]}</a></div>`;
+  const head = `<div class="hd edh"><div><h1>N.º ${String(p.num).padStart(4, '0')} · ${esc(titulo(p))}</h1><p>${esc(cli(p.cliente)?.nombre || 'Sin cliente')} · ${fecha(p.fecha)} · <span class="pl ${e[1]}">${e[0]}</span></p></div>
 <div class="row"><span class="tot">$ ${fmt(calcular(p).total)}</span></div></div>
 <div class="tabs">${tabs.map(([k, t]) => `<a data-go="p/${p.id}/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>`;
   const body = { datos: edDatos, plano: edPlano, materiales: edMateriales, presupuesto: edPresupuesto, cortes: edCortes }[tab] || edDatos;
-  return head + (ed || tab === 'cortes' ? '' : '<div class="note">Tu usuario puede ver este presupuesto pero no cambiarlo.</div>') + body(p);
+  return head + (ed || tab === 'cortes' ? '' : '<div class="note">Tu usuario puede ver este presupuesto pero no cambiarlo.</div>') + body(p) + (can('presupuestar') ? totbar : '');
 }
 const cur = () => st.presupuestos.find(x => x.id === ruta[1]);
 function selMat(val, tipos, attrs) {
@@ -385,10 +466,12 @@ function edDatos(p) {
   };
   const rel = q.relleno;
   const campos = [campo('ancho', 'Ancho total (m)'), campo('largo', 'Largo (m)'), campo('alto', 'Alto (m)'), campo('hojas', 'Cantidad de hojas'), campo('cantidad', 'Cantidad de rejas iguales'), campo('relleno', 'Relleno', 'rel'),
-    campo('sep', pl === 'baranda' ? 'Separación entre barrotes (m)' : (rel === 'tablillas' ? 'Separación entre tablillas (m)' : 'Separación entre barrotes (m)')),
+    campo('sep', pl === 'pergola' ? 'Separación entre correas (m)' : pl === 'baranda' ? 'Separación entre barrotes (m)' : (rel === 'tablillas' ? 'Separación entre tablillas (m)' : 'Separación entre barrotes (m)')),
     campo('postes', 'Distancia entre postes (m)'), campo('marco', 'Perfil del marco', 'perfil'),
     ['barrotes', 'lanza', 'mixto', undefined].includes(rel) ? campo('barrote', 'Perfil de barrotes', 'perfil') : '', rel === 'tablillas' ? campo('tablilla', 'Perfil de tablillas', 'perfil') : '',
-    campo('travesano', 'Travesaño en el medio', 'sn'), campo('riel', 'Perfil del riel', 'perfil'), campo('pasamanos', 'Pasamanos', 'perfil'), campo('poste', 'Postes', 'perfil'), campo('inferior', 'Caño inferior', 'perfil')].join('');
+    campo('travesano', pl === 'mesa' ? 'Travesaño bajo' : 'Travesaño en el medio', 'sn'), campo('riel', 'Perfil del riel', 'perfil'), campo('pasamanos', 'Pasamanos', 'perfil'), campo('poste', 'Postes', 'perfil'), campo('inferior', pl === 'mesa' ? 'Travesaño bajo' : 'Caño inferior', 'perfil'),
+    campo('prof', 'Profundidad (m)'), campo('lado', 'Lado (m)'), campo('estantes', 'Cantidad de estantes'), campo('pata', 'Perfil de patas', 'perfil'),
+    campo('montante', 'Montantes', 'perfil'), campo('estante', 'Perfil de estantes', 'perfil'), campo('viga', 'Vigas', 'perfil'), campo('correa', 'Correas', 'perfil')].join('');
   return `<div class="g side"><div>
 <div class="cd"><h3>Cliente y obra</h3><div class="g g2"><div><label class="f">Cliente</label><select data-in="pcli"><option value="">— Elegir —</option>${st.clientes.map(c => `<option value="${c.id}" ${c.id === p.cliente ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}<option value="__nuevo">＋ Cliente nuevo…</option></select></div>
 <div><label class="f">Obra o dirección</label><input type="text" value="${esc(p.obra)}" data-in="pcampo" data-k="obra"></div></div>
@@ -397,7 +480,7 @@ function edDatos(p) {
 ${pl !== 'libre' ? `<div class="cd"><h3>Medidas y perfiles</h3><div class="g g3">${campos}</div>
 <div class="row" style="margin-top:14px"><span class="mut sm sp">Al cambiar una medida se recalculan las piezas. Lo que midas a mano en el plano se mantiene.</span><a class="bt dk" data-go="p/${p.id}/materiales">Ver materiales →</a></div></div>`
       : `<div class="cd"><h3>Trabajo libre</h3><div class="mut">Agregá las piezas midiendo sobre el plano o a mano en la pestaña Materiales.</div><div class="row" style="margin-top:12px"><a class="bt dk" data-go="p/${p.id}/plano">Medir en el plano →</a><a class="bt" data-go="p/${p.id}/materiales">Cargar piezas a mano</a></div></div>`}
-</div><div><div class="cd modelo"><h3>Así queda</h3>${dibujo(pl === 'baranda' ? 'baranda' : (rel || 'barrotes'), 280, 160)}<div class="mut sm" style="margin-top:8px">Dibujo de referencia, sale en el PDF del cliente.</div></div>
+</div><div><div class="cd modelo"><h3>Así queda</h3>${dibujo(dibDe(p), 280, 160)}<div class="mut sm" style="margin-top:8px">Dibujo de referencia, sale en el PDF del cliente.</div></div>
 <div class="cd"><h3>Notas</h3><textarea rows="4" data-in="pcampo" data-k="notas" placeholder="Color, detalles, plazos…">${esc(p.notas)}</textarea></div></div></div>`;
 }
 IN.param = el => {
@@ -569,7 +652,7 @@ ACT.compra = el => { cur().compra = el.dataset.v; save(); render(); };
 /* ----- presupuesto final ----- */
 function docPres(p, c) {
   const E = st.empresa, cl = cli(p.cliente), mg = p.margen ?? E.margen;
-  const rel = p.plantilla === 'baranda' ? 'baranda' : (p.params?.relleno || 'barrotes');
+  const rel = dibDe(p);
   const detalle = p.mostrarDetalle ? c.perfiles.map(r => [r.m.nombre + ' (' + compraTexto(r) + ')', Math.round(r.costo * (1 + mg / 100))]).concat(c.unidades.map(r => [r.m.nombre + ' × ' + r.x.cant, Math.round(r.costo * (1 + mg / 100))])) : [];
   return `<div class="doc"><div style="display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #E8772E;padding-bottom:14px;margin-bottom:16px;flex-wrap:wrap">
 <div><div style="font-size:20px;font-weight:700">${esc(E.nombre)}</div><div class="mut sm">${esc([E.tel, E.direccion].filter(Boolean).join(' · '))}</div></div>
@@ -581,7 +664,7 @@ ${p.plantilla !== 'libre' ? `<div class="modelo" style="width:200px">${dibujo(re
 <table><tr><th>Concepto</th><th class="n">Importe $</th></tr>
 ${p.mostrarDetalle ? detalle.map(([a, b]) => `<tr><td class="sm">${esc(a)}</td><td class="n sm">${fmt(b)}</td></tr>`).join('') : ''}
 <tr><td>Materiales</td><td class="n">${fmt(c.mat$ + c.margen)}</td></tr>
-${c.mo ? `<tr><td>Fabricación (${fm2(p.horas)} h)</td><td class="n">${fmt(c.mo)}</td></tr>` : ''}
+${c.mo ? `<tr><td>${c.moModo === 'hierro' ? 'Mano de obra' : `Fabricación (${fm2(p.horas)} h)`}</td><td class="n">${fmt(c.mo)}</td></tr>` : ''}
 ${c.coloc ? `<tr><td>Colocación en obra</td><td class="n">${fmt(c.coloc)}</td></tr>` : ''}
 <tr><td style="text-align:right"><b>Subtotal</b></td><td class="n"><b>${fmt(c.sub)}</b></td></tr>
 <tr><td style="text-align:right">IVA ${p.iva ?? E.iva} %</td><td class="n">${fmt(c.iva)}</td></tr>
@@ -591,6 +674,11 @@ ${c.coloc ? `<tr><td>Colocación en obra</td><td class="n">${fmt(c.coloc)}</td><
 function descTrabajo(p) {
   const q = p.params || {}, n = id => (mat(id)?.nombre || '').replace('Caño estructural ', 'caño ').replace(/x1,[0-9]+/, '');
   if (p.plantilla === 'libre') return 'Trabajo a medida según plano.';
+  if (p.plantilla === 'mesa') return `Estructura de patas ${n(q.pata)} y marco ${n(q.marco)}${q.travesano ? ', con travesaño bajo' : ''}. La tapa de madera o vidrio va aparte. Antióxido y esmalte.`;
+  if (p.plantilla === 'estanteria') return `${q.estantes} estantes, montantes ${n(q.montante)}, ${fm2(q.prof)} m de profundidad. Las tablas van aparte. Antióxido y esmalte.`;
+  if (p.plantilla === 'estufa') return `Cuerpo de chapa 3,2 mm, puerta con marco, piso y laterales con ladrillo refractario, salida de humo y pintura de alta temperatura.`;
+  if (p.plantilla === 'brasero') return `Fogonero de chapa 3,2 mm con borde de ángulo y patas. Pintura de alta temperatura.`;
+  if (p.plantilla === 'pergola') return `Postes ${n(q.poste)} cada ${fm2(q.postes)} m, vigas ${n(q.viga)} y correas ${n(q.correa)} cada ${Math.round(q.sep * 100)} cm. Antióxido y esmalte.`;
   if (p.plantilla === 'baranda') return `Pasamanos ${n(q.pasamanos)}, postes ${n(q.poste)} cada ${fm2(q.postes)} m y barrotes ${n(q.barrote)} cada ${Math.round(q.sep * 100)} cm. Antióxido y esmalte.`;
   const r = q.relleno, rt = { barrotes: `barrotes ${n(q.barrote)} cada ${Math.round(q.sep * 100)} cm`, lanza: `barrotes ${n(q.barrote)} con punta de lanza cada ${Math.round(q.sep * 100)} cm`, tablillas: `tablillas ${n(q.tablilla)} cada ${Math.round(q.sep * 100)} cm`, chapa: 'chapa lisa', perforada: 'chapa perforada', mixto: `chapa abajo y barrotes ${n(q.barrote)} arriba` }[r] || '';
   const extra = p.plantilla === 'corredizo' ? ', riel inferior, 2 ruedas, guía superior y cerradura' : p.plantilla === 'batiente' ? `, ${q.hojas} hojas con bisagras, cerradura y pasadores` : ', grampas para amurar';
@@ -607,8 +695,12 @@ ${docPres(p, c)}</div><div>
 <div class="cd"><h3>Ajustes (no los ve el cliente)</h3><table>
 <tr><td>Costo de materiales</td><td class="n">${fmt(c.mat$)}</td></tr>
 ${mg ? `<tr><td>Margen sobre materiales</td><td class="n">${inp('margen', p.margen ?? E.margen, ' %')}</td></tr>` : ''}
-<tr><td>Horas de fabricación</td><td class="n">${inp('horas', p.horas)}</td></tr>
-${mg ? `<tr><td>Valor hora</td><td class="n">${inp('valorHora', p.valorHora ?? E.valorHora)}</td></tr>` : ''}
+<tr><td colspan="2" style="padding-top:12px"><div class="mut sm" style="margin-bottom:6px">Cómo cobrás la mano de obra</div><div class="tabs" style="margin:0">
+<a data-act="moModo" data-v="horas" class="${c.moModo !== 'hierro' ? 'on' : ''}">Por horas</a><a data-act="moModo" data-v="hierro" class="${c.moModo === 'hierro' ? 'on' : ''}">Igual al hierro</a></div></td></tr>
+${c.moModo === 'hierro' ? `<tr><td>Hierro usado (perfiles y chapa)</td><td class="n">${fmt(c.hierro$)}</td></tr>
+<tr><td>Mano de obra = hierro ×</td><td class="n">${inp('moFactor', c.moFactor, ' %')}</td></tr>
+<tr><td><b>Mano de obra</b></td><td class="n"><b>${fmt(c.mo)}</b></td></tr>` : `<tr><td>Horas de fabricación</td><td class="n">${inp('horas', p.horas)}</td></tr>
+${mg ? `<tr><td>Valor hora</td><td class="n">${inp('valorHora', p.valorHora ?? E.valorHora)}</td></tr>` : ''}`}
 <tr><td>Colocación</td><td class="n">${inp('colocacion', p.colocacion || 0)}</td></tr>
 <tr><td>IVA</td><td class="n">${inp('iva', p.iva ?? E.iva, ' %')}</td></tr></table></div>
 ${mg ? `<div class="cd"><h3>Ganancia estimada</h3><div class="k">$ ${fmt(c.margen)} <span class="mut" style="font-size:13px;font-weight:500">+ mano de obra $ ${fmt(c.mo)}</span></div><div class="mut sm">Solo lo ve el dueño</div></div>` : ''}
@@ -617,6 +709,7 @@ ${ed ? `<div class="cd"><a class="bt sm" data-act="duplicar">Duplicar presupuest
 }
 IN.pnum = el => { const p = cur(); p[el.dataset.k] = numd(el.value); save(); render(); };
 IN.estado = el => { const p = cur(); p.estado = el.value; if (el.value === 'enviado') p.enviado = hoy(); save(); render(); };
+ACT.moModo = el => { cur().moModo = el.dataset.v; save(); render(); };
 ACT.detalle = el => { cur().mostrarDetalle = el.dataset.v === '1'; save(); render(); };
 ACT.duplicar = () => { const p = cur(), n = JSON.parse(JSON.stringify(p)); st.seq = Math.max(st.seq, ...st.presupuestos.map(x => x.num)) + 1; Object.assign(n, { id: uid(), num: st.seq, fecha: hoy(), estado: 'borrador', plano: null, autor: yo.id }); n.piezas = n.piezas.filter(x => x.origen !== 'plano'); st.presupuestos.push(n); save(); ir('p/' + n.id + '/datos'); };
 ACT.borrarPres = async () => { const p = cur(); if (!confirm(`¿Borrar el presupuesto N.º ${p.num}? No se puede deshacer.`)) return; st.presupuestos = st.presupuestos.filter(x => x.id !== p.id); await DB.del('plano:' + p.id); save(); ir('presupuestos'); };
@@ -664,7 +757,7 @@ ${st.materiales.map(fila).join('') || '<tr><td colspan="7" class="mut">La lista 
 }
 IN.mat = el => { const m = mat(el.dataset.id), k = el.dataset.k; if (!m) return; m[k] = ['barra', 'metro', 'unidad'].includes(k) ? num(el.value) : el.value; if (k === 'tipo' && el.value === 'perfil') m.largo = m.largo || 6; m.act = hoy(); save(); render(); };
 ACT.nuevoMat = () => { st.materiales.unshift({ id: uid(), nombre: 'Material nuevo', tipo: 'perfil', largo: 6, barra: 0, metro: 0, unidad: 0, proveedor: '', act: hoy() }); save(); render(); };
-ACT.borrarMat = el => { const m = mat(el.dataset.id); const usado = st.presupuestos.some(p => (p.piezas || []).concat(p.unidades || []).some(x => x.mat === m.id)); if (!confirm(usado ? `«${m.nombre}» se usa en presupuestos guardados. Si lo borrás, esas piezas quedan sin precio. ¿Borrarlo igual?` : `¿Borrar «${m.nombre}»?`)) return; st.materiales = st.materiales.filter(x => x.id !== m.id); save(); render(); };
+ACT.borrarMat = el => { const m = mat(el.dataset.id); const usado = st.presupuestos.some(p => (p.piezas || []).concat(p.unidades || []).some(x => x.mat === m.id)); if (!confirm(usado ? `«${m.nombre}» se usa en presupuestos guardados. Si lo borrás, esas piezas quedan sin precio. ¿Borrarlo igual?` : `¿Borrar «${m.nombre}»?`)) return; st.matBorrados = (st.matBorrados || []).concat(m.id); st.materiales = st.materiales.filter(x => x.id !== m.id); save(); render(); };
 ACT.plantillaExcel = () => {
   const filas = [['Material', 'Tipo', 'Precio barra', 'Precio metro', 'Precio unidad', 'Proveedor']].concat(st.materiales.map(m => [m.nombre, m.tipo, m.barra || '', m.metro || '', m.unidad || '', m.proveedor || '']));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), 'Precios'); XLSX.writeFile(wb, 'lista-de-precios.xlsx');
@@ -691,19 +784,26 @@ IN.excel = async el => {
 
 /* ----- modelos sugeridos ----- */
 function vModelos() {
-  const q = ui.mq ?? 'portón corredizo moderno';
+  const q = ui.mq ?? 'portón corredizo moderno', cat = ui.mcat || 'Ideas y novedades';
   const mis = st.presupuestos.filter(p => p.estado === 'aceptado' && p.plantilla !== 'libre');
-  return `<div class="hd"><div><h1>Modelos sugeridos</h1><p>Elegí un diseño como base y la app arma las piezas. Para ideas nuevas, buscá en la web.</p></div></div>
-<div class="cd row"><input type="text" id="mq" value="${esc(q)}" data-enter="buscarWeb" style="flex:1;min-width:200px"><a class="bt dk" data-act="buscarWeb">Buscar ideas en la web ↗</a></div>
-<div class="note">La búsqueda web abre Google Imágenes en otra pestaña. Las fotos de otras páginas son de sus dueños: sirven de idea, no van en el PDF del cliente. Cuando elijas una, tocá el modelo de acá que más se parece.</div>
-<h3 style="margin:18px 0 10px">Modelos de la app</h3>
-<div class="g g3">${MODELOS.map(([plt, rel, t, d], i) => `<div class="cd modelo" style="margin:0">${dibujo(rel)}<div style="font-weight:700;margin:10px 0 2px">${t}</div><div class="mut sm">${d}</div>
-${can('presupuestar') ? `<a class="bt pr" style="width:100%;margin-top:10px" data-act="usarModelo" data-i="${i}">Usar como base</a>` : ''}</div>`).join('')}</div>
+  return `<div class="hd"><div><h1>Modelos e ideas</h1><p>Elegí un diseño como base y la app arma las piezas.</p></div></div>
+<div class="tabs">${['Ideas y novedades', ...MODELOS_CAT].map(c => `<a data-act="mcat" data-v="${c}" class="${cat === c ? 'on' : ''}">${c}</a>`).join('')}</div>
+${cat === 'Ideas y novedades' ? `<div class="note">Ideas que se están viendo en la web (diciembre 2026). Tocá «Ver en la web» para ver fotos, o «Armar presupuesto» para empezar con la plantilla que más se parece. Las novedades se agregan en cada versión nueva de la app.</div>
+<div class="g g3">${IDEAS.map(([t, d, plt, rel], i) => `<div class="cd modelo" style="margin:0">${dibujo(rel || (['corredizo', 'batiente', 'reja'].includes(plt) ? 'barrotes' : plt))}<div style="font-weight:700;margin:10px 0 2px">${t}</div><div class="mut sm">${d}</div>
+<div class="row" style="margin-top:10px">${can('presupuestar') ? `<a class="bt pr sp" data-act="usarIdea" data-i="${i}">Armar presupuesto</a>` : ''}<a class="bt" data-act="webIdea" data-i="${i}">Ver en la web ↗</a></div></div>`).join('')}</div>`
+  : `<div class="g g3">${MODELOS.map((m, i) => [m, i]).filter(([m]) => m[4] === cat).map(([[plt, rel, t, d], i]) => `<div class="cd modelo" style="margin:0">${dibujo(rel)}<div style="font-weight:700;margin:10px 0 2px">${t}</div><div class="mut sm">${d}</div>
+${can('presupuestar') ? `<a class="bt pr" style="width:100%;margin-top:10px" data-act="usarModelo" data-i="${i}">Usar como base</a>` : ''}</div>`).join('')}</div>`}
+<h3 style="margin:18px 0 10px">¿Buscás otra cosa?</h3>
+<div class="cd"><div class="row"><input type="text" id="mq" value="${esc(q)}" data-enter="buscarWeb" style="flex:1;min-width:200px"><a class="bt dk" data-act="buscarWeb">Buscar en la web ↗</a></div>
+<div class="mut sm" style="margin-top:8px">Abre Google Imágenes en otra pestaña. Las fotos de otras páginas son de sus dueños: sirven de idea y no van en el PDF del cliente.</div></div>
 <h3 style="margin:18px 0 10px">Mis trabajos aceptados</h3>
-${mis.length ? `<div class="g g3">${mis.map(p => `<div class="cd modelo" style="margin:0">${dibujo(p.plantilla === 'baranda' ? 'baranda' : p.params.relleno)}<div style="font-weight:700;margin:10px 0 2px">${esc(titulo(p))}</div><div class="mut sm">${esc(cli(p.cliente)?.nombre || '')} · $ ${fmt(calcular(p).total)}</div>${can('presupuestar') ? `<a class="bt" style="width:100%;margin-top:10px" data-act="usarTrabajo" data-id="${p.id}">Usar como base</a>` : ''}</div>`).join('')}</div>` : '<div class="cd mut">Los presupuestos aceptados aparecen acá para reusarlos.</div>'}`;
+${mis.length ? `<div class="g g3">${mis.map(p => `<div class="cd modelo" style="margin:0">${dibujo(dibDe(p))}<div style="font-weight:700;margin:10px 0 2px">${esc(titulo(p))}</div><div class="mut sm">${esc(cli(p.cliente)?.nombre || '')} · $ ${fmt(calcular(p).total)}</div>${can('presupuestar') ? `<a class="bt" style="width:100%;margin-top:10px" data-act="usarTrabajo" data-id="${p.id}">Usar como base</a>` : ''}</div>`).join('')}</div>` : '<div class="cd mut">Los presupuestos aceptados aparecen acá para reusarlos.</div>'}`;
 }
 ACT.buscarWeb = () => { const q = $('#mq').value.trim(); ui.mq = q; window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q + ' herrería'), '_blank', 'noopener'); };
-ACT.usarModelo = el => { const [plt, rel] = MODELOS[+el.dataset.i]; const p = nuevoPres(plt, rel === 'baranda' ? undefined : rel); ir('p/' + p.id + '/datos'); };
+ACT.usarModelo = el => { const [plt, rel] = MODELOS[+el.dataset.i]; const p = nuevoPres(plt, RELLENOS[rel] ? rel : undefined); ir('p/' + p.id + '/datos'); };
+ACT.mcat = el => { ui.mcat = el.dataset.v; render(); };
+ACT.usarIdea = el => { const [, , plt, rel] = IDEAS[+el.dataset.i]; const p = nuevoPres(plt, rel || undefined); ir('p/' + p.id + '/datos'); };
+ACT.webIdea = el => { window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(IDEAS[+el.dataset.i][4]), '_blank', 'noopener'); };
 ACT.usarTrabajo = el => { const o = st.presupuestos.find(x => x.id === el.dataset.id); const p = nuevoPres(o.plantilla); p.params = JSON.parse(JSON.stringify(o.params)); aplicarPlantilla(p); save(); ir('p/' + p.id + '/datos'); };
 
 /* ----- clientes ----- */
@@ -735,11 +835,13 @@ ${ui.nuevoUsu ? `<div style="margin-top:12px;border-top:1px solid #EEF0F2;paddin
 <div class="g g2" style="gap:8px"><div><label class="f">Teléfono</label><input type="tel" value="${esc(E.tel)}" data-in="emp" data-k="tel"></div><div><label class="f">Dirección</label><input type="text" value="${esc(E.direccion)}" data-in="emp" data-k="direccion"></div></div>
 <label class="f">Condiciones</label><textarea rows="3" data-in="emp" data-k="condiciones">${esc(E.condiciones)}</textarea></div>
 <div class="cd"><h3>Valores por defecto</h3><div class="g g3" style="gap:8px">
-${[['margen', 'Margen %'], ['valorHora', 'Valor hora $'], ['iva', 'IVA %'], ['validez', 'Validez (días)'], ['entrega', 'Entrega (días hábiles)'], ['kerf', 'Corte de sierra (mm)']].map(([k, t]) => `<div><label class="f">${t}</label><input type="text" inputmode="decimal" value="${String(E[k]).replace('.', ',')}" data-in="empn" data-k="${k}"></div>`).join('')}</div></div>
+<div style="grid-column:1/-1"><label class="f">Mano de obra en presupuestos nuevos</label><select data-in="empsel" data-k="moModo"><option value="horas" ${E.moModo !== 'hierro' ? 'selected' : ''}>Por horas</option><option value="hierro" ${E.moModo === 'hierro' ? 'selected' : ''}>Igual al hierro usado</option></select></div>
+${[['moFactor', 'Mano de obra = hierro × %'], ['margen', 'Margen %'], ['valorHora', 'Valor hora $'], ['iva', 'IVA %'], ['validez', 'Validez (días)'], ['entrega', 'Entrega (días hábiles)'], ['kerf', 'Corte de sierra (mm)']].map(([k, t]) => `<div><label class="f">${t}</label><input type="text" inputmode="decimal" value="${String(E[k]).replace('.', ',')}" data-in="empn" data-k="${k}"></div>`).join('')}</div></div>
 <div class="cd"><h3>Respaldo</h3><div class="sm mut" style="margin-bottom:10px">Guardá una copia de todo (sin las fotos de planos) por si cambiás de teléfono o borrás el navegador.</div>
 <div class="row"><a class="bt" data-act="exportar">⬇ Descargar respaldo</a><label class="bt" style="cursor:pointer">⬆ Cargar respaldo<input type="file" accept=".json" data-in="importar" hidden></label></div></div></div></div>`;
 }
 IN.rol = el => { const u = st.usuarios.find(x => x.id === el.dataset.id); u.rol = el.value; save(); render(); };
+IN.empsel = el => { st.empresa[el.dataset.k] = el.value; save(); render(); };
 IN.emp = el => { st.empresa[el.dataset.k] = el.value; save(); };
 IN.empn = el => { st.empresa[el.dataset.k] = numd(el.value); save(); render(); };
 ACT.nuevoUsu = () => { ui.nuevoUsu = !ui.nuevoUsu; render(); };
@@ -761,9 +863,9 @@ IN.importar = async el => {
 
 /* ----- más (celular) ----- */
 function vMas() {
-  const it = yo.rol === 'taller' ? [['corte', '✂', 'Lista de corte']] : [['modelos', '✦', 'Modelos sugeridos'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']].concat(can('usuarios') ? [['usuarios', '⚙', 'Usuarios y ajustes']] : []);
-  return `<div class="hd"><div><h1>Más</h1><p>${esc(yo.nombre)} · ${ROLES[yo.rol]}</p></div></div>${it.map(([h, i, t]) => `<a class="cd row" data-go="${h}" style="text-decoration:none;color:inherit;cursor:pointer"><span style="font-size:20px">${i}</span><b>${t}</b></a>`).join('')}
-<a class="cd row" data-act="salir" style="text-decoration:none;color:inherit;cursor:pointer"><span style="font-size:20px">⇄</span><b>Cambiar de usuario</b></a><div class="mut sm" style="text-align:center">Versión ${VERSION}</div>`;
+  const it = yo.rol === 'taller' ? [['corte', '✂', 'Lista de corte']] : [['modelos', '✦', 'Modelos e ideas'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']].concat(can('usuarios') ? [['usuarios', '⚙', 'Usuarios y ajustes']] : []);
+  return `<div class="hero"><div class="hi">${ROLES[yo.rol]}</div><div class="nm" style="margin:2px 0 0">${esc(yo.nombre)}</div></div><div class="lst">${it.map(([h, i, t]) => `<a class="it" data-go="${h}"><div class="ic">${i}</div><div class="tx"><b>${t}</b></div><span class="mut">›</span></a>`).join('')}
+<a class="it" data-act="salir"><div class="ic" style="background:#EEF0F2;color:#4A535C">⇄</div><div class="tx"><b>Cambiar de usuario</b></div><span class="mut">›</span></a></div><div class="mut sm" style="text-align:center;margin-top:16px">Versión ${VERSION}</div>`;
 }
 
 const VISTAS = { inicio: vInicio, presupuestos: vPresupuestos, nuevo: vNuevo, p: vEditor, precios: vPrecios, modelos: vModelos, corte: vCorte, clientes: vClientes, usuarios: vUsuarios, mas: vMas };
@@ -772,6 +874,7 @@ const VISTAS = { inicio: vInicio, presupuestos: vPresupuestos, nuevo: vNuevo, p:
 (async () => {
   try { await DB.open(); st = await DB.get('estado'); } catch (e) { document.body.innerHTML = '<div style="padding:30px">Este navegador no deja guardar datos (¿modo privado?). Abrí la app en una ventana normal.</div>'; return; }
   st = st ? Object.assign(estadoVacio(), st, { empresa: Object.assign(estadoVacio().empresa, st.empresa) }) : estadoVacio();
+  if (st.materiales.some(m => m.proveedor === 'Proveedor ejemplo')) { st.matBorrados = st.matBorrados || []; let n = 0; for (const m of materialesNuevos()) if (!mat(m.id) && !st.matBorrados.includes(m.id)) { st.materiales.push(m); n++; } if (n) save(); }
   const id = sessionStorage.getItem('herreria-yo'); yo = st.usuarios.find(u => u.id === id) || null;
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });

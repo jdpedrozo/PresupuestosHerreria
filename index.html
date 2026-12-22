@@ -90,10 +90,58 @@ label.f{display:block;font-size:12px;color:var(--mu);margin:8px 0 4px}
  table.rt td.x{flex:0 0 auto}
  table.rt td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mu);margin-bottom:3px}
  table.rt input.nm{max-width:none;width:100%}
+ td.n{white-space:nowrap}
+ td.n input.nm{width:96px;display:inline-block}
 }
 @media print{
  .sb,.bn,.noprint,.banner{display:none!important}
  body{background:#fff}.mn{padding:0}.doc{border:0;padding:0;max-width:none}
+}
+
+/* ===== 0.2.0: apariencia de celular ===== */
+.tb{display:none}
+.solom{display:none}
+.lst{display:flex;flex-direction:column;gap:10px}
+.it{display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:13px 14px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);cursor:pointer;text-decoration:none;color:inherit}
+.it .ic{width:42px;height:42px;border-radius:12px;background:#FFF1E6;color:var(--ac);display:grid;place-items:center;font-size:20px;flex:none}
+.it .tx{flex:1;min-width:0}.it .tx b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .tx span{font-size:12.5px;color:var(--mu);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .mo{text-align:right;flex:none}.it .mo b{display:block;font-size:15px}
+.hero{background:linear-gradient(135deg,#2A3038,#1E2328);color:#fff;border-radius:20px;padding:18px;margin-bottom:14px}
+.hero .hi{font-size:13px;color:#AEB6BE}.hero .nm{font-size:20px;font-weight:700;margin:2px 0 14px}
+.hero .bt.pr{width:100%;padding:14px;font-size:15px;border-radius:12px}
+.kpi{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08)}
+.kpi .l{font-size:12px;color:var(--mu)}.kpi .v{font-size:24px;font-weight:700;margin:2px 0}.kpi .s{font-size:11.5px}
+.sec{font-size:13px;font-weight:700;color:#4A535C;text-transform:uppercase;letter-spacing:.05em;margin:18px 4px 10px}
+.totbar{display:none}
+@media (max-width:860px){
+ body{background:#F2F3F5}
+ .tb{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:30;background:var(--dk);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+ .tb .lgi{width:30px;height:30px;font-size:14px;border-radius:8px}
+ .tb b{font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .tb .av{width:32px;height:32px;border-radius:99px;background:#3A424A;display:grid;place-items:center;font-weight:700;font-size:13px;cursor:pointer}
+ .solom{display:block}.solod{display:none!important}
+ .mn{padding:14px 12px calc(150px + env(safe-area-inset-bottom))}
+ .hd{margin-bottom:12px}.hd h1{font-size:20px}
+ .cd{border:0;border-radius:16px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);padding:14px}
+ input[type=text],input[type=number],input[type=email],input[type=password],input[type=tel],select,textarea{font-size:16px;padding:10px 11px;border-radius:10px}
+ .bt{padding:11px 14px;font-size:14px;border-radius:11px}.bt.sm{padding:7px 10px;font-size:13px}
+ .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -12px 14px;padding:0 12px 2px;scrollbar-width:none}
+ .tabs::-webkit-scrollbar{display:none}
+ .tabs a{white-space:nowrap;flex:none;padding:9px 14px}
+ .pick{grid-template-columns:1fr 1fr}
+ .bn{padding:6px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px rgba(16,24,40,.06);border-top:0}
+ .bn a{font-size:11px;min-width:56px;padding-top:2px}
+ .bn a b{font-size:21px;line-height:26px}
+ .bn a.fab b{width:50px;height:50px;border-radius:99px;background:var(--ac);color:#fff;display:grid;place-items:center;margin:-22px auto 2px;font-size:26px;box-shadow:0 6px 14px rgba(232,119,46,.4)}
+ .bn a.fab{color:var(--ac);font-weight:600}
+ .totbar{display:flex;align-items:center;gap:10px;position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:19;background:var(--dk);color:#fff;border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 8px 20px rgba(0,0,0,.18)}
+ .totbar .l{font-size:11px;color:#AEB6BE}.totbar .v{font-size:19px;font-weight:700}
+ .totbar .bt{margin-left:auto;padding:9px 12px}
+ .edh .tot{display:none}
+ .login{align-items:start;padding-top:calc(60px + env(safe-area-inset-top))}
+ .login .box{border-radius:22px}
+ .toast{bottom:calc(140px + env(safe-area-inset-bottom))}
 }
 </style>
 </head>
