@@ -1,7 +1,7 @@
-/* Presupuestos Herrería · v0.4.0
+/* Presupuestos Herrería · v0.5.0
    Los datos quedan guardados en este dispositivo (IndexedDB) hasta que se conecte una base de datos. */
 'use strict';
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(+n || 0).toLocaleString('es-UY');
@@ -324,6 +324,7 @@ function render() {
   root.innerHTML = `${m.tb}<div class="app">${m.sb}<div class="mn">
 ${html}</div></div>${m.bn}`;
   if (ruta[0] === 'p' && ruta[2] === 'plano') initPlano();
+  initVista3d();
   window.scrollTo(0, 0);
 }
 
@@ -681,7 +682,7 @@ function docPres(p, c) {
 <div class="sm" style="margin-bottom:14px"><b>Cliente:</b> ${esc(cl?.nombre || '—')}${p.obra ? ' · <b>Obra:</b> ' + esc(p.obra) : ''}</div>
 <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px"><div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:15px;margin-bottom:4px">${esc(titulo(p))}</div>
 <div class="mut sm">${esc(descTrabajo(p))}</div>${p.notas ? `<div class="sm" style="margin-top:6px">${esc(p.notas)}</div>` : ''}</div>
-${p.plantilla !== 'libre' ? `<div class="modelo" style="width:220px">${p.pdf3d !== false && cajas(p).length ? vista3d(p, rotDe(p), 240, 170) : dibujo(rel, 220, 130)}</div>` : ''}</div>
+${p.plantilla !== 'libre' ? `<div class="modelo" style="width:220px">${p.pdf3d !== false && cajas(p).length ? vistaPlano(p, vistaDe(p), 300, 220, { pdf: true }) : dibujo(rel, 220, 130)}</div>` : ''}</div>
 <table><tr><th>Concepto</th><th class="n">Importe $</th></tr>
 ${p.mostrarDetalle ? detalle.map(([a, b]) => `<tr><td class="sm">${esc(a)}</td><td class="n sm">${fmt(b)}</td></tr>`).join('') : ''}
 <tr><td>Materiales</td><td class="n">${fmt(c.mat$ + c.margen)}</td></tr>
@@ -728,7 +729,7 @@ ${mg ? `<tr><td>Valor hora</td><td class="n">${inp('valorHora', p.valorHora ?? E
 <tr><td>IVA</td><td class="n">${inp('iva', p.iva ?? E.iva, ' %')}</td></tr></table>${c.desc && mg ? `<div class="note" style="margin:8px 0 0">Con este descuento tu ganancia en materiales queda en $ ${fmt(c.margen - c.desc)}.</div>` : ''}</div>
 ${mg ? `<div class="cd"><h3>Ganancia estimada</h3><div class="k">$ ${fmt(c.margen)} <span class="mut" style="font-size:13px;font-weight:500">+ mano de obra $ ${fmt(c.mo)}</span></div><div class="mut sm">Solo lo ve el dueño</div></div>` : ''}
 ${cardVersiones(p)}
-${cajas(p).length ? `<div class="cd"><h3>Dibujo en el PDF</h3><label class="sm" style="display:block;cursor:pointer" data-act="pdf3d" data-v="1">${p.pdf3d !== false ? '◉' : '○'} Vista 3D</label><label class="sm" style="display:block;cursor:pointer;margin-top:6px" data-act="pdf3d" data-v="0">${p.pdf3d === false ? '◉' : '○'} Dibujo plano</label></div>` : ''}
+${cajas(p).length ? `<div class="cd"><h3>Dibujo en el PDF</h3><label class="sm" style="display:block;cursor:pointer" data-act="pdf3d" data-v="1">${p.pdf3d !== false ? '◉' : '○'} Vista 3D (como la dejaste en Trabajo)</label><label class="sm" style="display:block;cursor:pointer;margin-top:6px" data-act="pdf3d" data-v="0">${p.pdf3d === false ? '◉' : '○'} Dibujo plano</label></div>` : ''}
 <div class="cd"><h3>Detalle de materiales en el PDF</h3><label class="sm" style="display:block;cursor:pointer" data-act="detalle" data-v="1">${p.mostrarDetalle ? '◉' : '○'} Mostrar cada material</label><label class="sm" style="display:block;cursor:pointer;margin-top:6px" data-act="detalle" data-v="0">${!p.mostrarDetalle ? '◉' : '○'} Mostrar solo el total de materiales</label></div>
 ${ed ? `<div class="cd"><a class="bt sm" data-act="duplicar">Duplicar presupuesto</a> <a class="bt sm rd" data-act="borrarPres">Borrar</a></div>` : ''}</div></div>`;
 }
@@ -999,13 +1000,134 @@ const rotDe = p => (ui.rot || {})[p.id] ?? 35;
 ACT.rot = el => { const p = cur(); ui.rot = ui.rot || {}; ui.rot[p.id] = (rotDe(p) + (+el.dataset.v) + 360) % 360; render(); };
 ACT.vista = el => { ui.v2d = el.dataset.v === '2d'; render(); };
 ACT.pdf3d = el => { cur().pdf3d = el.dataset.v === '1'; save(); render(); };
+/* ----- vista 3D estilo plano, se maneja como AutoCAD ----- */
+const VISTAS3D = {
+  inicio: { az: 45, el: 35.26, n: 'Isométrica SO' }, so: { az: 45, el: 35.26, n: 'Isométrica SO' }, se: { az: -45, el: 35.26, n: 'Isométrica SE' },
+  ne: { az: -135, el: 35.26, n: 'Isométrica NE' }, no: { az: 135, el: 35.26, n: 'Isométrica NO' },
+  arriba: { az: 0, el: 90, n: 'Superior' }, abajo: { az: 0, el: -89.9, n: 'Inferior' }, frente: { az: 0, el: 0, n: 'Frontal' },
+  atras: { az: 180, el: 0, n: 'Posterior' }, derecha: { az: -90, el: 0, n: 'Derecha' }, izquierda: { az: 90, el: 0, n: 'Izquierda' }
+};
+const vistaDe = p => { const v = (ui.vw || {})[p.id] || p.vista; return v ? { ...v } : { ...VISTAS3D.inicio, z: 1, px: 0, py: 0 }; };
+function guardarVista(p, v) { ui.vw = ui.vw || {}; ui.vw[p.id] = v; p.vista = v; save(); }
+function vistaPlano(p, v, W = 340, H = 280, o = {}) {
+  const B = cajas(p); if (!B.length) return '';
+  const a = v.az * Math.PI / 180, e = Math.max(-89.9, Math.min(90, v.el)) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
+  const pr = (x, y, z) => { const X = x * ca - y * sa, Y = x * sa + y * ca; return [X, -(Y * se + z * ce), Y * ce - z * se]; };
+  const dv = [0, ce, -se];
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+  for (const [x, y, z, sx, sy, sz, c] of B) { if (c === 'gris') continue; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + sx); y1 = Math.max(y1, y + sy); z1 = Math.max(z1, z + sz); }
+  const DX = x1 - x0, DY = y1 - y0, DZ = z1, M = Math.max(DX, DY, DZ, 0.3);
+  const paso = M > 3 ? 0.5 : M > 1.2 ? 0.25 : 0.1;
+  const gx0 = x0, gx1 = x0 + Math.ceil(DX * 1.08 / paso) * paso, gy0 = y0, gy1 = y0 + Math.ceil(Math.max(DY, M * 0.35) * 1.15 / paso) * paso;
+  // tamaño fijo al girar: esfera que envuelve todo
+  const cx = (gx0 + gx1) / 2, cy = (gy0 + gy1) / 2, cz = DZ / 2, rad = Math.hypot(gx1 - gx0 + M * 0.3, gy1 - gy0 + M * 0.3, DZ + M * 0.3) / 2;
+  const k = Math.min(W, H) / (2 * rad) * (v.z || 1), c2 = pr(cx, cy, cz), ox = W / 2 + (v.px || 0) - c2[0] * k, oy = H / 2 + (v.py || 0) + (o.pdf ? 0 : 8) - c2[1] * k;
+  const P = q => (q[0] * k + ox).toFixed(1) + ',' + (q[1] * k + oy).toFixed(1), Pq = (x, y, z) => P(pr(x, y, z));
+  const len = (A, Bp) => { const u = pr(...A), w = pr(...Bp); return Math.hypot(u[0] - w[0], u[1] - w[1]) * k; };
+  const AX = ['#FF8A7A', '#7CF0A8', '#8CC8FF'];
+  let s = `<defs>${AX.map((c, i) => `<marker id="fa${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="${c}"/></marker>`).join('')}<marker id="fc" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9Z" fill="#fff"/></marker></defs>`;
+  s += `<rect width="${W}" height="${H}" fill="#123A66"/>`;
+  // cuadrícula del piso
+  for (let x = gx0; x <= gx1 + 1e-9; x += paso) s += `<line ${ln(Pq(x, gy0, 0), Pq(x, gy1, 0))} stroke="rgba(255,255,255,.16)" stroke-width=".7"/>`;
+  for (let y = gy0; y <= gy1 + 1e-9; y += paso) s += `<line ${ln(Pq(gx0, y, 0), Pq(gx1, y, 0))} stroke="rgba(255,255,255,.16)" stroke-width=".7"/>`;
+  // ejes (icono SCP)
+  const lx = gx1 - gx0 + M * 0.12, ly = gy1 - gy0 + M * 0.12, lz = DZ * 1.12 + M * 0.1;
+  [[[gx0 + lx, gy0, 0], 'X'], [[gx0, gy0 + ly, 0], 'Y'], [[gx0, gy0, lz], 'Z']].forEach(([E, n], i) => {
+    if (len([gx0, gy0, 0], E) < 8) return;
+    s += `<line ${ln(Pq(gx0, gy0, 0), Pq(...E))} stroke="${AX[i]}" stroke-width="2.2" marker-end="url(#fa${i})"/>`;
+    const q = pr(E[0] + (i === 0 ? M * .05 : 0), E[1] + (i === 1 ? M * .05 : 0), E[2] + (i === 2 ? M * .05 : 0));
+    s += `<text x="${(q[0] * k + ox).toFixed(1)}" y="${(q[1] * k + oy).toFixed(1)}" fill="${AX[i]}" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="middle">${n}</text>`;
+  });
+  // modelo en líneas
+  const caras = [];
+  for (const [x, y, z, sx, sy, sz] of B) {
+    const vt = [[x, y, z], [x + sx, y, z], [x + sx, y + sy, z], [x, y + sy, z], [x, y, z + sz], [x + sx, y, z + sz], [x + sx, y + sy, z + sz], [x, y + sy, z + sz]].map(q => pr(...q));
+    for (const [ix, n] of [[[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[1, 2, 6, 5], [1, 0, 0]], [[3, 0, 4, 7], [-1, 0, 0]], [[4, 5, 6, 7], [0, 0, 1]], [[3, 2, 1, 0], [0, 0, -1]]]) {
+      const nr = [n[0] * ca - n[1] * sa, n[0] * sa + n[1] * ca, n[2]];
+      if (nr[0] * dv[0] + nr[1] * dv[1] + nr[2] * dv[2] >= -1e-6) continue;
+      const pts = ix.map(i => vt[i]); caras.push([pts.reduce((t, q) => t + q[2], 0) / 4, pts]);
+    }
+  }
+  caras.sort((u, w) => w[0] - u[0]);
+  s += caras.map(([, pts]) => `<polygon points="${pts.map(P).join(' ')}" fill="rgba(255,255,255,.07)" stroke="#fff" stroke-width=".6" stroke-linejoin="round"/>`).join('');
+  // cotas
+  const m = v2 => fm2(v2).replace(/,00$/, '') + ' m', off = M * 0.12;
+  const cota = (A, Bp, d, txt) => {
+    const A2 = A.map((t, i) => t + d[i]), B2 = Bp.map((t, i) => t + d[i]); if (len(A2, B2) < 28) return;
+    s += `<line ${ln(Pq(...A), Pq(...A2))} stroke="#fff" stroke-width=".6" stroke-dasharray="2 2"/><line ${ln(Pq(...Bp), Pq(...B2))} stroke="#fff" stroke-width=".6" stroke-dasharray="2 2"/><line ${ln(Pq(...A2), Pq(...B2))} stroke="#fff" stroke-width="1.1" marker-start="url(#fc)" marker-end="url(#fc)"/>`;
+    const q = pr(...A2.map((t, i) => (t + B2[i]) / 2 + d[i] * 0.6));
+    s += `<text x="${(q[0] * k + ox).toFixed(1)}" y="${(q[1] * k + oy).toFixed(1)}" fill="#fff" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="#123A66" stroke-width="3">${txt}</text>`;
+  };
+  cota([x0, y0, 0], [x1, y0, 0], [0, -off, 0], 'X ' + m(DX));
+  cota([x1, y0, 0], [x1, y0, DZ], [off * .8, -off * .3, 0], 'Z ' + m(DZ));
+  if (DY > 0.15) cota([x1, y0, 0], [x1, y1, 0], [off * .8, 0, 0], 'Y ' + m(DY));
+  if (!o.pdf) {
+    // etiqueta de la vista, como en AutoCAD
+    s += `<text x="10" y="18" fill="rgba(255,255,255,.75)" font-size="11">[${esc(v.n || 'Libre')}] [Alámbrico]</text>`;
+    // cubo de vistas
+    const C = [W - 40, 44], h = 17, vc = (x, y, z) => { const q = pr(x, y, z); return [C[0] + q[0] * h, C[1] + q[1] * h, q[2]]; };
+    const cv = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].map(q => vc(...q));
+    const FC = [[[0, 1, 5, 4], [0, -1, 0], 'frente', 'FRENTE'], [[2, 3, 7, 6], [0, 1, 0], 'atras', 'ATRÁS'], [[1, 2, 6, 5], [1, 0, 0], 'derecha', 'DER.'], [[3, 0, 4, 7], [-1, 0, 0], 'izquierda', 'IZQ.'], [[4, 5, 6, 7], [0, 0, 1], 'arriba', 'ARRIBA'], [[3, 2, 1, 0], [0, 0, -1], 'abajo', 'ABAJO']];
+    s += `<circle cx="${C[0]}" cy="${C[1]}" r="33" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.25)"/>`;
+    for (const [ix, n, key, t] of FC) {
+      const nr = [n[0] * ca - n[1] * sa, n[0] * sa + n[1] * ca, n[2]]; const dot = nr[0] * dv[0] + nr[1] * dv[1] + nr[2] * dv[2];
+      if (dot >= -0.02) continue;
+      const pts = ix.map(i => cv[i]), mx = pts.reduce((t, q) => t + q[0], 0) / 4, my = pts.reduce((t, q) => t + q[1], 0) / 4, sz = Math.max(4.5, Math.min(7, 7 * -dot + 2));
+      s += `<g data-act="vc" data-v="${key}" style="cursor:pointer"><polygon points="${pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="${v.n === VISTAS3D[key].n ? '#E8772E' : 'rgba(230,236,243,.92)'}" stroke="#123A66" stroke-width=".8"/>${-dot > .35 ? `<text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" font-size="${sz.toFixed(1)}" font-weight="700" fill="#123A66" text-anchor="middle" dominant-baseline="middle">${t}</text>` : ''}</g>`;
+    }
+    if (se > 0.05) for (const [i, key] of [[4, 'so'], [5, 'se'], [6, 'ne'], [7, 'no']]) s += `<circle data-act="vc" data-v="${key}" cx="${cv[i][0].toFixed(1)}" cy="${cv[i][1].toFixed(1)}" r="3.4" fill="${v.n === VISTAS3D[key].n ? '#E8772E' : '#fff'}" stroke="#123A66" stroke-width=".8" style="cursor:pointer"/>`;
+    s += `<g data-act="vc" data-v="inicio" style="cursor:pointer"><circle cx="${W - 82}" cy="16" r="10" fill="rgba(255,255,255,.12)"/><path d="M${W - 88} ${17}L${W - 82} ${11}L${W - 76} ${17}M${W - 86} ${16}V${21}H${W - 78}V${16}" fill="none" stroke="#fff" stroke-width="1.4"/></g>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" style="display:block;border-radius:12px;font-family:Inter,system-ui,sans-serif">${s}</svg>`;
+}
+function ln(a, b) { const [x1, y1] = a.split(','), [x2, y2] = b.split(','); return `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`; }
+function redibujar3d(box) { const p = st.presupuestos.find(x => x.id === box.dataset.pid); if (p) box.innerHTML = vistaPlano(p, vistaDe(p)); }
+ACT.vc = el => {
+  const box = el.closest('.modelo')?.querySelector('.v3d'); const p = st.presupuestos.find(x => x.id === box?.dataset.pid) || cur(); if (!p) return;
+  const k = el.dataset.v, v = vistaDe(p), t = VISTAS3D[k];
+  if (t) { v.az = t.az; v.el = t.el; v.n = t.n; if (k === 'inicio') { v.z = 1; v.px = 0; v.py = 0; } }
+  guardarVista(p, v); if (box) redibujar3d(box); else render();
+};
+ACT.vz = el => {
+  const box = el.closest('.modelo')?.querySelector('.v3d'); const p = st.presupuestos.find(x => x.id === box?.dataset.pid); if (!p) return;
+  const v = vistaDe(p); if (el.dataset.v === 'ajustar') { v.z = 1; v.px = 0; v.py = 0; } else v.z = Math.max(0.4, Math.min(6, (v.z || 1) * (+el.dataset.v)));
+  guardarVista(p, v); redibujar3d(box);
+};
+function initVista3d() {
+  document.querySelectorAll('.v3d').forEach(box => {
+    const p = st.presupuestos.find(x => x.id === box.dataset.pid); if (!p) return;
+    const pts = new Map(); let ini = null, ultimoToque = 0, raf = 0, mov = false;
+    const esc2 = () => 340 / (box.clientWidth || 340);
+    const pinta = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; box.innerHTML = vistaPlano(p, ini.v); }); };
+    const estado = () => { const l = [...pts.values()]; if (l.length === 1) return { x: l[0].x, y: l[0].y, d: 0 }; const [a, b] = l; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+    box.addEventListener('pointerdown', ev => {
+      if (ev.target.closest('[data-act]')) return;
+      box.setPointerCapture?.(ev.pointerId); pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      ini = { v: vistaDe(p), e: estado(), n: pts.size }; mov = false;
+      if (pts.size === 1) { const t = Date.now(); if (t - ultimoToque < 300) { const v = vistaDe(p); v.z = 1; v.px = 0; v.py = 0; guardarVista(p, v); redibujar3d(box); ini = null; } ultimoToque = t; }
+    });
+    box.addEventListener('pointermove', ev => {
+      if (!ini || !pts.has(ev.pointerId)) return; pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pts.size !== ini.n) { ini = { v: { ...ini.v }, e: estado(), n: pts.size }; return; }
+      const e2 = estado(), dx = (e2.x - ini.e.x) * esc2(), dy = (e2.y - ini.e.y) * esc2(), b = vistaDe(p), v = ini.v;
+      if (Math.abs(dx) + Math.abs(dy) > 3 || Math.abs(e2.d - ini.e.d) > 3) mov = true;
+      if (pts.size === 1) { v.az = (b.az - dx * 0.5) % 360; v.el = Math.max(-89.9, Math.min(90, b.el + dy * 0.4)); v.n = 'Órbita libre'; }
+      else { v.px = (b.px || 0) + dx; v.py = (b.py || 0) + dy; if (ini.e.d > 10) v.z = Math.max(0.4, Math.min(6, (b.z || 1) * e2.d / ini.e.d)); }
+      pinta();
+    });
+    const fin = ev => { if (!pts.has(ev.pointerId)) return; pts.delete(ev.pointerId); if (ini && mov) guardarVista(p, ini.v); ini = pts.size ? { v: vistaDe(p), e: estado(), n: pts.size } : null; };
+    box.addEventListener('pointerup', fin); box.addEventListener('pointercancel', fin);
+    box.addEventListener('wheel', ev => { ev.preventDefault(); const v = vistaDe(p); v.z = Math.max(0.4, Math.min(6, (v.z || 1) * (ev.deltaY < 0 ? 1.15 : 0.87))); guardarVista(p, v); redibujar3d(box); }, { passive: false });
+  });
+}
+
 function cardVista(p) {
   const tiene3d = cajas(p).length > 0;
   if (!tiene3d) return `<div class="cd modelo"><h3>Así queda</h3>${dibujo(dibDe(p), 280, 160)}</div>`;
   const v2 = ui.v2d;
   return `<div class="cd modelo"><div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="sp">Así queda</h3><div class="tabs" style="margin:0"><a data-act="vista" data-v="3d" class="${!v2 ? 'on' : ''}">3D</a><a data-act="vista" data-v="2d" class="${v2 ? 'on' : ''}">Dibujo</a></div></div>
-${v2 ? dibujo(dibDe(p), 280, 160) : vista3d(p, rotDe(p))}
-${v2 ? '' : `<div class="row" style="margin-top:8px"><a class="bt sm" data-act="rot" data-v="-30">↺ Girar</a><a class="bt sm" data-act="rot" data-v="30">Girar ↻</a><span class="mut sm sp" style="text-align:right">Se arma con tus medidas</span></div>`}</div>`;
+${v2 ? dibujo(dibDe(p), 280, 160) : `<div class="v3d" data-pid="${p.id}" style="touch-action:none;user-select:none;-webkit-user-select:none">${vistaPlano(p, vistaDe(p))}</div>`}
+${v2 ? '' : `<div class="tabs v3b" style="margin:8px 0 4px"><a data-act="vc" data-v="arriba">Superior</a><a data-act="vc" data-v="frente">Frontal</a><a data-act="vc" data-v="derecha">Lateral</a><a data-act="vc" data-v="se">Isométrica</a><a data-act="vz" data-v="0.8">−</a><a data-act="vz" data-v="1.25">＋</a><a data-act="vz" data-v="ajustar">⤢ Ajustar</a></div><div class="mut sm">Un dedo gira la vista. Dos dedos la mueven y, pellizcando, acercan o alejan. Tocá el cubo para ver de arriba, de frente o de costado. Doble toque la ajusta.</div>`}</div>`;
 }
 
 /* ----- retazos ----- */
