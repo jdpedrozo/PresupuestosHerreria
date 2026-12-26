@@ -1,7 +1,7 @@
-/* Presupuestos Herrería · v0.3.0
+/* Presupuestos Herrería · v0.4.0
    Los datos quedan guardados en este dispositivo (IndexedDB) hasta que se conecte una base de datos. */
 'use strict';
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(+n || 0).toLocaleString('es-UY');
@@ -27,14 +27,14 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 
 function estadoVacio() {
   return {
-    v: 1, seq: 0, usuarios: [], materiales: [], clientes: [], presupuestos: [],
+    v: 1, seq: 0, usuarios: [], materiales: [], clientes: [], presupuestos: [], retazos: [],
     empresa: { nombre: '', tel: '', direccion: '', condiciones: 'Seña 50 % al aceptar. Saldo contra entrega.', moModo: 'horas', moFactor: 100, validez: 10, iva: 22, valorHora: 650, margen: 15, kerf: 3, entrega: 12 }
   };
 }
 function materialesEjemplo() {
   const f = hoy(), P = 'Proveedor ejemplo';
-  const pf = (id, nombre, barra, metro) => ({ id, nombre, tipo: 'perfil', largo: 6, barra, metro, unidad: 0, proveedor: P, act: f });
-  const un = (id, nombre, tipo, unidad) => ({ id, nombre, tipo, largo: 0, barra: 0, metro: 0, unidad, proveedor: P, act: f });
+  const pf = (id, nombre, barra, metro) => ({ id, nombre, tipo: 'perfil', largo: 6, barra, metro, unidad: 0, kgm: KGM[id] || 0, proveedor: P, act: f });
+  const un = (id, nombre, tipo, unidad) => ({ id, nombre, tipo, largo: 0, barra: 0, metro: 0, unidad, kg: KGH[id] || 0, proveedor: P, act: f });
   return [
     pf('c4040', 'Caño estructural 40x40x1,6', 1180, 240), pf('c3030', 'Caño estructural 30x30x1,25', 720, 150),
     pf('c2020', 'Caño estructural 20x20x1,25', 520, 105), pf('c6040', 'Caño estructural 60x40x1,6', 1650, 330),
@@ -53,7 +53,7 @@ function materialesEjemplo() {
 }
 function materialesNuevos() {
   const f = hoy(), P = 'Proveedor ejemplo';
-  const un = (id, nombre, tipo, unidad) => ({ id, nombre, tipo, largo: 0, barra: 0, metro: 0, unidad, proveedor: P, act: f });
+  const un = (id, nombre, tipo, unidad) => ({ id, nombre, tipo, largo: 0, barra: 0, metro: 0, unidad, kg: KGH[id] || 0, proveedor: P, act: f });
   return [un('ch32', 'Chapa 3,2 mm (1,22 × 2,44 m)', 'hoja', 9800), un('chim', 'Caño de chimenea 4" × 1 m', 'unidad', 1200),
     un('refr', 'Ladrillo refractario', 'unidad', 180), un('manija', 'Manija para puerta de estufa', 'unidad', 250),
     un('altatemp', 'Pintura alta temperatura', 'litro', 1400), un('regaton', 'Regatón', 'unidad', 25), un('placa', 'Placa base para poste', 'unidad', 180)];
@@ -75,11 +75,11 @@ async function hashPin(pin, sal) {
 /* ---------- plantillas de trabajos ---------- */
 const RELLENOS = { barrotes: 'Barrotes verticales', lanza: 'Barrotes con punta de lanza', tablillas: 'Tablillas horizontales', chapa: 'Chapa lisa', perforada: 'Chapa perforada', mixto: 'Chapa abajo, barrotes arriba' };
 const PLANT = {
-  corredizo: { nombre: 'Portón corredizo', ic: '▭', def: { ancho: 3.5, alto: 1.8, relleno: 'barrotes', sep: 0.12, marco: 'c4040', barrote: 'c2020', tablilla: 't4020', travesano: 1, riel: 'ang112' } },
-  batiente: { nombre: 'Portón batiente (2 hojas)', ic: '◫', def: { ancho: 3.0, alto: 1.8, relleno: 'barrotes', sep: 0.12, marco: 'c4040', barrote: 'c2020', tablilla: 't4020', travesano: 1, hojas: 2 } },
-  reja: { nombre: 'Reja de ventana', ic: '▦', def: { ancho: 1.2, alto: 1.0, relleno: 'barrotes', sep: 0.11, marco: 'pl114', barrote: 'r12', tablilla: 'pl1', travesano: 0, cantidad: 1 } },
+  corredizo: { nombre: 'Portón corredizo', ic: '▭', def: { union: 'inglete', ancho: 3.5, alto: 1.8, relleno: 'barrotes', sep: 0.12, marco: 'c4040', barrote: 'c2020', tablilla: 't4020', travesano: 1, riel: 'ang112' } },
+  batiente: { nombre: 'Portón batiente (2 hojas)', ic: '◫', def: { union: 'inglete', ancho: 3.0, alto: 1.8, relleno: 'barrotes', sep: 0.12, marco: 'c4040', barrote: 'c2020', tablilla: 't4020', travesano: 1, hojas: 2 } },
+  reja: { nombre: 'Reja de ventana', ic: '▦', def: { union: 'inglete', ancho: 1.2, alto: 1.0, relleno: 'barrotes', sep: 0.11, marco: 'pl114', barrote: 'r12', tablilla: 'pl1', travesano: 0, cantidad: 1 } },
   baranda: { nombre: 'Baranda', ic: '┅', def: { largo: 6, alto: 0.9, postes: 1.5, sep: 0.11, pasamanos: 'cr112', poste: 'c4040', barrote: 'c2020', inferior: 'c3030' } },
-  mesa: { nombre: 'Mesa (estructura)', ic: '╥', def: { largo: 1.8, ancho: 0.9, alto: 0.75, pata: 'c4040', marco: 'c4040', inferior: 'c3030', travesano: 1 } },
+  mesa: { nombre: 'Mesa (estructura)', ic: '╥', def: { union: 'inglete', largo: 1.8, ancho: 0.9, alto: 0.75, pata: 'c4040', marco: 'c4040', inferior: 'c3030', travesano: 1 } },
   estanteria: { nombre: 'Estantería', ic: '☰', def: { ancho: 0.9, alto: 1.8, prof: 0.35, estantes: 5, montante: 'ang1', estante: 'ang1' } },
   estufa: { nombre: 'Estufa a leña de chapa', ic: '♨', def: { ancho: 0.5, prof: 0.45, alto: 0.7, pata: 'c3030' } },
   brasero: { nombre: 'Fogonero / brasero', ic: '◒', def: { lado: 0.8, alto: 0.35, pata: 'c3030' } },
@@ -88,11 +88,12 @@ const PLANT = {
 };
 function generar(pl, p) {
   const pz = [], un = [], E = 0.04;
-  const P = (m, largo, cant, desc) => { if (cant > 0 && largo > 0) pz.push({ id: uid(), mat: m, largo: +largo.toFixed(3), cant, desc }); };
+  const P = (m, largo, cant, desc, ang = '90/90') => { if (cant > 0 && largo > 0) pz.push({ id: uid(), mat: m, largo: +largo.toFixed(3), cant, desc, ang }); };
   const U = (m, cant, desc) => { if (cant > 0) un.push({ id: uid(), mat: m, cant, desc }); };
   let chapaArea = 0;
   const panel = (W, H, lbl, veces) => {
-    P(p.marco, W, 2 * veces, lbl + 'marco horizontal'); P(p.marco, H - 2 * E, 2 * veces, lbl + 'marco vertical');
+    if (p.union === 'inglete') { P(p.marco, W, 2 * veces, lbl + 'marco horizontal', '45/45'); P(p.marco, H, 2 * veces, lbl + 'marco vertical', '45/45'); }
+    else { P(p.marco, W, 2 * veces, lbl + 'marco horizontal'); P(p.marco, H - 2 * E, 2 * veces, lbl + 'marco vertical'); }
     const r = p.relleno, iw = W - 2 * E, ih = H - 2 * E;
     if (p.travesano && !['chapa', 'perforada', 'mixto'].includes(r)) P(p.marco, iw, veces, lbl + 'travesaño');
     if (r === 'barrotes' || r === 'lanza') {
@@ -128,7 +129,7 @@ function generar(pl, p) {
     P(p.barrote, p.alto - 0.12, Math.floor(p.largo / p.sep) - np, 'barrotes');
     U('grampa', np * 2, '');
   } else if (pl === 'mesa') {
-    P(p.pata, p.alto - 0.03, 4, 'patas'); P(p.marco, p.largo, 2, 'marco largo'); P(p.marco, p.ancho - 2 * E, 2, 'marco corto');
+    P(p.pata, p.alto - 0.03, 4, 'patas'); if (p.union === 'inglete') { P(p.marco, p.largo, 2, 'marco largo', '45/45'); P(p.marco, p.ancho, 2, 'marco corto', '45/45'); } else { P(p.marco, p.largo, 2, 'marco largo'); P(p.marco, p.ancho - 2 * E, 2, 'marco corto'); }
     if (p.travesano) P(p.inferior, p.largo - 2 * E, 2, 'travesaño bajo');
     P('pl1', 0.1, 6, 'planchuelas para fijar la tapa'); U('regaton', 4, '');
   } else if (pl === 'estanteria') {
@@ -138,7 +139,7 @@ function generar(pl, p) {
   } else if (pl === 'estufa') {
     const area = 2 * (p.ancho * p.alto) + 2 * (p.prof * p.alto) + 2 * (p.ancho * p.prof);
     U('ch32', Math.ceil(area / (1.22 * 2.44) * 1.15), 'cuerpo de la estufa');
-    P(p.pata, 0.15, 4, 'patas'); P('ang1', 2 * (p.ancho * 0.6 + p.alto * 0.5), 1, 'marco de la puerta');
+    P(p.pata, 0.15, 4, 'patas'); P('ang1', p.ancho * 0.6, 2, 'marco de la puerta (horizontal)', '45/45'); P('ang1', p.alto * 0.5, 2, 'marco de la puerta (vertical)', '45/45');
     U('chim', 2, 'salida de humo'); U('refr', Math.ceil((p.ancho * p.prof + 2 * p.prof * p.alto * 0.5) / (0.23 * 0.115)), 'piso y laterales');
     U('bisa', 2, 'puerta'); U('manija', 1, ''); U('altatemp', 1, '');
   } else if (pl === 'brasero') {
@@ -165,7 +166,9 @@ function generar(pl, p) {
 /* ---------- cálculo de cortes y costos ---------- */
 function precioDe(p, m) {
   const o = (p.precios || {})[m.id] || {};
-  return { barra: o.barra ?? m.barra, metro: o.metro ?? m.metro, unidad: o.unidad ?? m.unidad, cambiado: !!(p.precios || {})[m.id] };
+  const kg = m.porKg > 0 ? m.porKg : 0;
+  const barra = kg && m.tipo === 'perfil' && m.kgm ? Math.round(m.kgm * (m.largo || 6) * kg) : m.barra, metro = kg && m.tipo === 'perfil' && m.kgm ? Math.round(m.kgm * kg) : m.metro, unidad = kg && m.tipo === 'hoja' && m.kg ? Math.round(m.kg * kg) : m.unidad;
+  return { barra: o.barra ?? barra, metro: o.metro ?? metro, unidad: o.unidad ?? unidad, cambiado: !!(p.precios || {})[m.id], porKg: !!kg };
 }
 function calcular(p) {
   const kerf = (st.empresa.kerf || 0) / 1000, perf = {}, faltan = [];
@@ -180,26 +183,33 @@ function calcular(p) {
     const piezas = [];
     for (const x of perf[id]) for (let i = 0; i < x.cant; i++) {
       let l = x.largo; const emp = l > L;
-      while (l > L + 1e-9) { piezas.push({ l: L, desc: x.desc + ' (empalme)', entera: true }); l -= L; }
-      if (l > 1e-6) piezas.push({ l, desc: x.desc + (emp ? ' (empalme)' : '') });
+      while (l > L + 1e-9) { piezas.push({ l: L, desc: x.desc + ' (empalme)', entera: true, ang: '90/90' }); l -= L; }
+      if (l > 1e-6) piezas.push({ l, desc: x.desc + (emp ? ' (empalme)' : ''), ang: emp ? '90/90' : (x.ang || '90/90') });
     }
     piezas.sort((a, b) => b.l - a.l);
-    const bins = [];
-    for (const z of piezas) {
-      let b = z.entera ? null : bins.find(b => !b.llena && b.usado + kerf + z.l <= L + 1e-9);
-      if (!b) { b = { piezas: [], usado: 0, llena: !!z.entera }; bins.push(b); } else b.usado += kerf;
-      b.piezas.push(z); b.usado += z.l;
-    }
-    let costo = 0, costoBarras = 0, nBarras = 0, metros = 0, sobra = 0;
-    for (const b of bins) {
-      const porMetro = pr.metro > 0 ? b.usado * pr.metro : Infinity;
-      costoBarras += pr.barra;
-      const usaMetro = p.compra !== 'barras' && porMetro < pr.barra;
-      b.compra = usaMetro ? 'metro' : 'barra';
-      if (usaMetro) { costo += porMetro; metros += b.usado; } else { costo += pr.barra; nBarras++; sobra += L - b.usado; }
-    }
+    const disp = p.usaRetazos === false ? [] : (st.retazos || []).filter(r => r.mat === id && (!r.usadoEn || r.usadoEn === p.id)).sort((u, w) => w.largo - u.largo);
+    const empaquetar = conRet => {
+      const bins = conRet ? disp.map(r => ({ piezas: [], usado: 0, cap: r.largo, ret: r })) : [];
+      for (const z of piezas) {
+        let b = z.entera ? null : bins.find(b => !b.llena && b.usado + (b.piezas.length ? kerf : 0) + z.l <= (b.cap || L) + 1e-9);
+        if (!b) { b = { piezas: [], usado: 0, llena: !!z.entera }; bins.push(b); } else if (b.piezas.length) b.usado += kerf;
+        b.piezas.push(z); b.usado += z.l;
+      }
+      const usados = bins.filter(b => b.piezas.length);
+      let costo = 0, costoBarras = 0, nBarras = 0, metros = 0, sobra = 0, nRet = 0;
+      for (const b of usados) {
+        if (b.ret) { b.compra = 'retazo'; nRet++; continue; }
+        const porMetro = pr.metro > 0 ? b.usado * pr.metro : Infinity;
+        costoBarras += pr.barra;
+        const usaMetro = p.compra !== 'barras' && porMetro < pr.barra;
+        b.compra = usaMetro ? 'metro' : 'barra';
+        if (usaMetro) { costo += porMetro; metros += b.usado; } else { costo += pr.barra; nBarras++; sobra += L - b.usado; }
+      }
+      return { bins: usados, costo: Math.round(costo), costoBarras: Math.round(costoBarras), nBarras, metros, sobra, nRet };
+    };
+    const con = empaquetar(disp.length > 0), sin = disp.length ? empaquetar(false) : con;
     const total = piezas.reduce((a, z) => a + z.l, 0);
-    perfiles.push({ m, pr, bins, costo: Math.round(costo), costoBarras: Math.round(costoBarras), nBarras, metros, sobra, total, nPiezas: piezas.length });
+    perfiles.push({ m, pr, ...con, ahorroRet: Math.max(0, sin.costo - con.costo), costoBarras: sin.costoBarras, total, nPiezas: piezas.length });
   }
   const unidades = [];
   for (const x of p.unidades || []) {
@@ -214,12 +224,13 @@ function calcular(p) {
   const moModo = p.moModo || st.empresa.moModo || 'horas', moFactor = p.moFactor ?? st.empresa.moFactor ?? 100;
   const mo = moModo === 'hierro' ? Math.round(hierro$ * moFactor / 100) : Math.round((p.horas || 0) * (p.valorHora ?? st.empresa.valorHora));
   const coloc = Math.round(p.colocacion || 0);
-  const sub = mat$ + margen + mo + coloc;
+  const sub0 = mat$ + margen + mo + coloc, desc = Math.round(sub0 * (p.descuento || 0) / 100), sub = sub0 - desc;
   const iva = Math.round(sub * (p.iva ?? st.empresa.iva) / 100);
-  return { perfiles, unidades, faltan, mat$, soloBarras, margen, mo, moModo, moFactor, hierro$, coloc, sub, iva, total: sub + iva };
+  return { perfiles, unidades, faltan, mat$, soloBarras, margen, mo, moModo, moFactor, hierro$, coloc, sub0, desc, sub, iva, total: sub + iva, ahorroRet: perfiles.reduce((s, r) => s + (r.ahorroRet || 0), 0) };
 }
 function compraTexto(r) {
   const a = [];
+  if (r.nRet) a.push(r.nRet + (r.nRet === 1 ? ' retazo' : ' retazos'));
   if (r.nBarras) a.push(r.nBarras + (r.nBarras === 1 ? ' barra' : ' barras'));
   if (r.metros > 0) a.push(fm2(r.metros) + ' m sueltos');
   return a.join(' + ') || '—';
@@ -286,14 +297,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ma
 
 function menu() {
   const it = yo.rol === 'taller'
-    ? [['inicio', '⌂', 'Inicio'], ['corte', '✂', 'Lista de corte']]
-    : [['inicio', '⌂', 'Inicio'], ['presupuestos', '▤', 'Presupuestos'], ['nuevo', '＋', 'Nuevo presupuesto'], ['precios', '▦', 'Materiales y precios'], ['modelos', '✦', 'Modelos e ideas'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']]
+    ? [['inicio', '⌂', 'Inicio'], ['corte', '✂', 'Lista de corte'], ['herramientas', '📐', 'Ángulos y chapa']]
+    : [['inicio', '⌂', 'Inicio'], ['presupuestos', '▤', 'Presupuestos'], ['nuevo', '＋', 'Nuevo presupuesto'], ['precios', '▦', 'Materiales y precios'], ['modelos', '✦', 'Modelos e ideas'], ['corte', '✂', 'Lista de corte'], ['compra', '🛒', 'Lista de compra'], ['herramientas', '📐', 'Ángulos y chapa'], ['resultados', '📈', '¿Cuánto ganaste?'], ['clientes', '☺', 'Clientes']]
       .concat(can('usuarios') ? [['usuarios', '⚙', 'Usuarios y ajustes']] : []);
   const r = ruta[0] === 'p' ? 'presupuestos' : ruta[0];
   const sb = it.map(([h, i, t]) => `<a data-go="${h}" class="${r === h ? 'on' : ''}"><span>${i}</span>${t}</a>`).join('');
-  const bnIt = yo.rol === 'taller' ? it.concat([['mas', '≡', 'Más']]) : [it[0], it[1], it[2], it[3], ['mas', '≡', 'Más']];
-  const bn = bnIt.map(([h, i, t]) => `<a data-go="${h}" class="${h === 'nuevo' ? 'fab ' : ''}${r === h || (h === 'mas' && ['modelos', 'corte', 'clientes', 'usuarios', 'mas'].includes(r)) ? 'on' : ''}"><b>${i}</b>${t.replace(' presupuesto', '').replace('Materiales y precios', 'Precios').replace('Presupuestos', 'Lista')}</a>`).join('');
-  const tit = { inicio: 'Inicio', presupuestos: 'Presupuestos', p: 'Presupuesto', precios: 'Materiales y precios', modelos: 'Modelos e ideas', corte: 'Lista de corte', clientes: 'Clientes', usuarios: 'Usuarios y ajustes', mas: 'Más' }[ruta[0]] || 'Presupuestos Herrería';
+  const bnIt = yo.rol === 'taller' ? it.slice(0, 2).concat([['mas', '≡', 'Más']]) : [it[0], it[1], it[2], it[3], ['mas', '≡', 'Más']];
+  const bn = bnIt.map(([h, i, t]) => `<a data-go="${h}" class="${h === 'nuevo' ? 'fab ' : ''}${r === h || (h === 'mas' && ['modelos', 'corte', 'clientes', 'usuarios', 'mas', 'compra', 'herramientas', 'resultados'].includes(r)) ? 'on' : ''}"><b>${i}</b>${t.replace(' presupuesto', '').replace('Materiales y precios', 'Precios').replace('Presupuestos', 'Lista')}</a>`).join('');
+  const tit = { inicio: 'Inicio', presupuestos: 'Presupuestos', p: 'Presupuesto', precios: 'Materiales y precios', modelos: 'Modelos e ideas', corte: 'Lista de corte', clientes: 'Clientes', usuarios: 'Usuarios y ajustes', mas: 'Más', compra: 'Lista de compra', herramientas: 'Ángulos y chapa', resultados: 'Resultados' }[ruta[0]] || 'Presupuestos Herrería';
   const tb = `<div class="tb noprint"><div class="lgi">H</div><b>${tit}</b><div class="av" data-go="mas">${esc((yo.nombre || '?').slice(0, 1).toUpperCase())}</div></div>`;
   return { tb, sb: `<div class="sb"><div class="lg"><div class="lgi">H</div><div><b>Presupuestos Herrería</b><span>versión ${VERSION}</span></div></div>${sb}
 <div class="us"><b>${esc(yo.nombre)}</b>${ROLES[yo.rol]}<div style="margin-top:8px"><a data-act="salir" style="padding:4px 0;color:#9AA2AA">Cambiar de usuario</a></div></div></div>`, bn: `<div class="bn">${bn}</div>` };
@@ -304,7 +315,9 @@ function render() {
   if (!st.usuarios.length) { root.innerHTML = vPrimerUso(); return; }
   if (!yo) { root.innerHTML = vLogin(); return; }
   if (ruta[0] === 'print') { root.innerHTML = vImprimir(ruta[1]); return; }
-  if (yo.rol === 'taller' && !['inicio', 'corte', 'mas'].includes(ruta[0])) ruta = ['corte'];
+  if (ruta[0] === 'recibo') { root.innerHTML = vRecibo(ruta[1], ruta[2]); return; }
+  if (ruta[0] === 'plantilla') { root.innerHTML = vPlantilla(); return; }
+  if (yo.rol === 'taller' && !['inicio', 'corte', 'mas', 'herramientas'].includes(ruta[0])) ruta = ['corte'];
   const v = VISTAS[ruta[0]] || VISTAS.inicio;
   const m = menu();
   const html = v();
@@ -360,16 +373,20 @@ function vInicio() {
   const acept = ps.filter(p => p.estado === 'aceptado');
   const esperando = ps.filter(p => p.estado === 'enviado'), viejos = esperando.filter(p => dias(p.enviado || p.fecha) > 7);
   const pv = st.materiales.filter(m => dias(m.act) > 30);
+  const enCurso = ps.filter(p => p.estado === 'aceptado' && !(p.etapas || {}).colocado), porCobrar = ps.filter(p => p.estado === 'aceptado').reduce((s, p) => s + Math.max(0, calcular(p).total - cobrado(p)), 0);
   const kp = [['Presupuestos este mes', delMes.length, '$ ' + fmt(delMes.reduce((a, p) => a + calcular(p).total, 0)) + ' en total', 'mut'],
     ['Aceptados', acept.length, env.length ? Math.round(acept.length / env.length * 100) + ' % de los enviados' : 'Todavía ninguno enviado', 'ok'],
     ['Esperando respuesta', esperando.length, viejos.length ? viejos.length + ' con más de 7 días' : 'Ninguno atrasado', viejos.length ? 'wa' : 'mut'],
-    ['Precios con más de 30 días', pv.length, pv.length ? 'Conviene actualizarlos' : 'Lista al día', pv.length ? 'er' : 'ok']];
+    ['Por cobrar', '$ ' + fmt(porCobrar), enCurso.length ? enCurso.length + (enCurso.length === 1 ? ' obra en curso' : ' obras en curso') : 'Nada pendiente', porCobrar ? 'wa' : 'ok']];
   const col = { mut: '#6A747E', ok: '#1D7A3A', wa: '#8A5A00', er: '#B02A1B' };
   const hora = new Date().getHours(), saludo = hora < 12 ? 'Buen día' : hora < 20 ? 'Buenas tardes' : 'Buenas noches';
   return `<div class="hd solod"><div><h1>Inicio</h1><p>${esc(st.empresa.nombre)}</p></div>${can('presupuestar') ? '<a class="bt pr" data-go="nuevo">＋ Nuevo presupuesto</a>' : ''}</div>
 <div class="hero solom"><div class="hi">${saludo}, ${esc(yo.nombre)}</div><div class="nm">${esc(st.empresa.nombre || 'Presupuestos Herrería')}</div>${can('presupuestar') ? '<a class="bt pr" data-go="nuevo">＋ Nuevo presupuesto</a>' : ''}</div>
 <div class="g g4 kp" style="margin-bottom:14px">${kp.map(([a, b, c, k]) => `<div class="kpi"><div class="l">${a}</div><div class="v">${b}</div><div class="s" style="color:${col[k]}">${c}</div></div>`).join('')}</div>
 ${!st.materiales.length ? `<div class="note">Todavía no hay materiales en la lista de precios. <a data-go="precios" href="#">Cargalos acá</a>, a mano o desde un Excel.</div>` : ''}
+${enCurso.length ? `<div class="sec">Obras en curso</div><div class="lst" style="margin-bottom:6px">${enCurso.map(p => { const c = calcular(p), sal = Math.max(0, c.total - cobrado(p)), et = ETAPAS.filter(([k]) => (p.etapas || {})[k]).length, dE = p.entrega ? Math.ceil((new Date(p.entrega + 'T12:00:00') - new Date(hoy() + 'T12:00:00')) / 864e5) : null;
+  return `<a class="it" data-go="p/${p.id}/obra"><div class="ic">${ICONO[p.plantilla] || '▭'}</div><div class="tx"><b>${esc(cli(p.cliente)?.nombre || titulo(p))}</b><span>${et} de 5 pasos${dE !== null ? ' · entrega ' + (dE > 0 ? 'en ' + dE + ' días' : dE === 0 ? 'hoy' : 'atrasada') : ''}</span></div><div class="mo"><b>$ ${fmt(sal)}</b><span class="mut sm">por cobrar</span></div></a>`; }).join('')}</div>` : ''}
+${pv.length ? `<div class="note">${pv.length} precios tienen más de 30 días. <a href="#" data-go="precios">Revisalos en Precios</a>.</div>` : ''}
 <div class="sec solom">Recientes</div><div class="cd solod"><h3>Presupuestos recientes</h3>${tablaPres(ps.slice().sort((a, b) => b.num - a.num).slice(0, 8))}</div>
 <div class="solom">${listaPres(ps.slice().sort((a, b) => b.num - a.num).slice(0, 8))}</div>`;
 }
@@ -439,14 +456,14 @@ function vEditor() {
   const p = st.presupuestos.find(x => x.id === ruta[1]);
   if (!p) return '<div class="cd">No encontré ese presupuesto.</div>';
   const tab = ruta[2] || 'datos', ed = can('presupuestar');
-  const tabs = [['datos', '1. Trabajo'], ['plano', '2. Plano y medidas'], ['materiales', '3. Materiales'], ['presupuesto', '4. Presupuesto'], ['cortes', 'Lista de corte']];
+  const tabs = [['datos', '1. Trabajo'], ['plano', '2. Plano y medidas'], ['materiales', '3. Materiales'], ['presupuesto', '4. Presupuesto'], ['cortes', 'Lista de corte'], ['obra', 'Obra y cobros']];
   const e = ESTADOS[p.estado] || ESTADOS.borrador;
-  const sig = { datos: ['plano', 'Medidas →'], plano: ['materiales', 'Materiales →'], materiales: ['presupuesto', 'Presupuesto →'], presupuesto: ['print', 'PDF'], cortes: ['presupuesto', 'Presupuesto'] }[tab] || ['materiales', 'Materiales →'];
+  const sig = { datos: ['plano', 'Medidas →'], plano: ['materiales', 'Materiales →'], materiales: ['presupuesto', 'Presupuesto →'], presupuesto: ['print', 'PDF'], cortes: ['obra', 'Obra →'], obra: ['cortes', 'Cortes'] }[tab] || ['materiales', 'Materiales →'];
   const totbar = `<div class="totbar noprint"><div><div class="l">Total con IVA</div><div class="v">$ ${fmt(calcular(p).total)}</div></div><a class="bt pr" data-go="${sig[0] === 'print' ? 'print/' + p.id : 'p/' + p.id + '/' + sig[0]}">${sig[1]}</a></div>`;
   const head = `<div class="hd edh"><div><h1>N.º ${String(p.num).padStart(4, '0')} · ${esc(titulo(p))}</h1><p>${esc(cli(p.cliente)?.nombre || 'Sin cliente')} · ${fecha(p.fecha)} · <span class="pl ${e[1]}">${e[0]}</span></p></div>
 <div class="row"><span class="tot">$ ${fmt(calcular(p).total)}</span></div></div>
 <div class="tabs">${tabs.map(([k, t]) => `<a data-go="p/${p.id}/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>`;
-  const body = { datos: edDatos, plano: edPlano, materiales: edMateriales, presupuesto: edPresupuesto, cortes: edCortes }[tab] || edDatos;
+  const body = { datos: edDatos, plano: edPlano, materiales: edMateriales, presupuesto: edPresupuesto, cortes: edCortes, obra: edObra }[tab] || edDatos;
   return head + (ed || tab === 'cortes' ? '' : '<div class="note">Tu usuario puede ver este presupuesto pero no cambiarlo.</div>') + body(p) + (can('presupuestar') ? totbar : '');
 }
 const cur = () => st.presupuestos.find(x => x.id === ruta[1]);
@@ -462,12 +479,13 @@ function edDatos(p) {
     if (tipo === 'n') return `<div><label class="f">${t}</label><input type="text" inputmode="decimal" value="${String(q[k]).replace('.', ',')}" data-in="param" data-k="${k}"></div>`;
     if (tipo === 'perfil') return `<div><label class="f">${t}</label>${selMat(q[k], ['perfil'], `data-in="param" data-k="${k}" data-t="s"`)}</div>`;
     if (tipo === 'rel') return `<div><label class="f">${t}</label><select data-in="param" data-k="${k}" data-t="s">${Object.entries(RELLENOS).map(([a, b]) => `<option value="${a}" ${q[k] === a ? 'selected' : ''}>${b}</option>`).join('')}</select></div>`;
+    if (tipo === 'union') return `<div><label class="f">${t}</label><select data-in="param" data-k="${k}" data-t="s"><option value="inglete" ${q[k] === 'inglete' ? 'selected' : ''}>A 45° (inglete)</option><option value="tope" ${q[k] !== 'inglete' ? 'selected' : ''}>A tope (90°)</option></select></div>`;
     if (tipo === 'sn') return `<div><label class="f">${t}</label><select data-in="param" data-k="${k}" data-t="s"><option value="1" ${q[k] ? 'selected' : ''}>Sí</option><option value="0" ${!q[k] ? 'selected' : ''}>No</option></select></div>`;
   };
   const rel = q.relleno;
   const campos = [campo('ancho', 'Ancho total (m)'), campo('largo', 'Largo (m)'), campo('alto', 'Alto (m)'), campo('hojas', 'Cantidad de hojas'), campo('cantidad', 'Cantidad de rejas iguales'), campo('relleno', 'Relleno', 'rel'),
     campo('sep', pl === 'pergola' ? 'Separación entre correas (m)' : pl === 'baranda' ? 'Separación entre barrotes (m)' : (rel === 'tablillas' ? 'Separación entre tablillas (m)' : 'Separación entre barrotes (m)')),
-    campo('postes', 'Distancia entre postes (m)'), campo('marco', 'Perfil del marco', 'perfil'),
+    campo('postes', 'Distancia entre postes (m)'), campo('marco', 'Perfil del marco', 'perfil'), campo('union', 'Esquinas del marco', 'union'),
     ['barrotes', 'lanza', 'mixto', undefined].includes(rel) ? campo('barrote', 'Perfil de barrotes', 'perfil') : '', rel === 'tablillas' ? campo('tablilla', 'Perfil de tablillas', 'perfil') : '',
     campo('travesano', pl === 'mesa' ? 'Travesaño bajo' : 'Travesaño en el medio', 'sn'), campo('riel', 'Perfil del riel', 'perfil'), campo('pasamanos', 'Pasamanos', 'perfil'), campo('poste', 'Postes', 'perfil'), campo('inferior', pl === 'mesa' ? 'Travesaño bajo' : 'Caño inferior', 'perfil'),
     campo('prof', 'Profundidad (m)'), campo('lado', 'Lado (m)'), campo('estantes', 'Cantidad de estantes'), campo('pata', 'Perfil de patas', 'perfil'),
@@ -480,7 +498,7 @@ function edDatos(p) {
 ${pl !== 'libre' ? `<div class="cd"><h3>Medidas y perfiles</h3><div class="g g3">${campos}</div>
 <div class="row" style="margin-top:14px"><span class="mut sm sp">Al cambiar una medida se recalculan las piezas. Lo que midas a mano en el plano se mantiene.</span><a class="bt dk" data-go="p/${p.id}/materiales">Ver materiales →</a></div></div>`
       : `<div class="cd"><h3>Trabajo libre</h3><div class="mut">Agregá las piezas midiendo sobre el plano o a mano en la pestaña Materiales.</div><div class="row" style="margin-top:12px"><a class="bt dk" data-go="p/${p.id}/plano">Medir en el plano →</a><a class="bt" data-go="p/${p.id}/materiales">Cargar piezas a mano</a></div></div>`}
-</div><div><div class="cd modelo"><h3>Así queda</h3>${dibujo(dibDe(p), 280, 160)}<div class="mut sm" style="margin-top:8px">Dibujo de referencia, sale en el PDF del cliente.</div></div>
+</div><div>${cardVista(p)}
 <div class="cd"><h3>Notas</h3><textarea rows="4" data-in="pcampo" data-k="notas" placeholder="Color, detalles, plazos…">${esc(p.notas)}</textarea></div></div></div>`;
 }
 IN.param = el => {
@@ -613,10 +631,11 @@ function edMateriales(p) {
 <td class="w">${ed ? `<input type="text" value="${esc(x.desc)}" data-in="pz" data-id="${x.id}" data-k="desc">` : esc(x.desc)}${x.origen === 'plano' ? '<span class="pl bl" style="margin-top:3px">del plano</span>' : ''}</td>
 <td class="n" data-l="Largo (m)">${ed ? `<input class="nm" type="text" inputmode="decimal" value="${fm2(x.largo)}" data-in="pz" data-id="${x.id}" data-k="largo">` : fm2(x.largo)}</td>
 <td class="n" data-l="Cantidad">${ed ? `<input class="nm" style="max-width:70px" type="number" min="0" value="${x.cant}" data-in="pz" data-id="${x.id}" data-k="cant">` : x.cant}</td>
+<td data-l="Ángulo de corte">${ed ? `<select data-in="pz" data-id="${x.id}" data-k="ang">${ANGS.map(g => `<option value="${g.replace(',', '.')}" ${(x.ang || '90/90') === g.replace(',', '.') ? 'selected' : ''}>${g}°</option>`).join('')}</select>` : angTxt(x.ang)}</td>
 <td class="x">${ed ? `<a class="bt sm rd" data-act="quitarPz" data-id="${x.id}">✕</a>` : ''}</td></tr>`;
   const precioIn = (m, k, v) => ed ? `<input class="nm" type="text" inputmode="numeric" value="${fmt(v)}" data-in="precio" data-id="${m.id}" data-k="${k}">` : fmt(v);
   return `<div class="g side"><div>
-<div class="cd"><h3>Piezas a cortar</h3><div class="tw"><table class="rt"><tr><th>Perfil</th><th>Para qué</th><th class="n">Largo m</th><th class="n">Cant.</th><th></th></tr>${(p.piezas || []).map(filaPz).join('') || '<tr><td colspan="5" class="mut">Sin piezas.</td></tr>'}</table></div>
+<div class="cd"><h3>Piezas a cortar</h3><div class="tw"><table class="rt"><tr><th>Perfil</th><th>Para qué</th><th class="n">Largo m</th><th class="n">Cant.</th><th>Ángulo</th><th></th></tr>${(p.piezas || []).map(filaPz).join('') || '<tr><td colspan="6" class="mut">Sin piezas.</td></tr>'}</table></div>
 ${ed ? `<div class="row" style="margin-top:10px"><a class="bt sm" data-act="agregarPz">＋ Pieza a mano</a>${p.plantilla !== 'libre' ? '<a class="bt sm" data-act="rehacer">Volver a calcular desde la plantilla</a>' : ''}</div>` : ''}</div>
 <div class="cd" style="padding:0"><div style="padding:14px 16px 0"><h3>Perfiles: barra entera o por metro</h3></div><div class="tw"><table class="rt"><tr><th>Material</th><th class="n">Barra ${'6 m'} $</th><th class="n">Por metro $</th><th>Conviene comprar</th><th class="n">Subtotal $</th></tr>
 ${c.perfiles.map(r => `<tr><td class="w"><b>${esc(r.m.nombre)}</b><div class="mut sm">${r.nPiezas} piezas · ${fm2(r.total)} m${r.pr.cambiado ? ' · <span style="color:#B5600F">precio cambiado</span>' : ''}</div></td>
@@ -634,6 +653,7 @@ ${c.faltan.length ? `<div class="note">Hay ${c.faltan.length} pieza(s) con un ma
 <label style="display:block;border:1.5px solid ${p.compra !== 'barras' ? '#E8772E' : '#DDE1E5'};background:${p.compra !== 'barras' ? '#FFF6EF' : '#fff'};border-radius:9px;padding:9px 10px;margin-bottom:8px;cursor:pointer" data-act="compra" data-v="barato">${p.compra !== 'barras' ? '◉' : '○'} <b>Lo más barato</b> (barras + metros sueltos)<div style="font-size:18px;font-weight:700;margin-top:3px">$ ${fmt(c.perfiles.reduce((a, r) => a + r.costo, 0))}</div></label>
 <label style="display:block;border:1.5px solid ${p.compra === 'barras' ? '#E8772E' : '#DDE1E5'};background:${p.compra === 'barras' ? '#FFF6EF' : '#fff'};border-radius:9px;padding:9px 10px;cursor:pointer" data-act="compra" data-v="barras">${p.compra === 'barras' ? '◉' : '○'} Solo barras enteras<div style="font-size:15px;font-weight:600;margin-top:3px">$ ${fmt(c.perfiles.reduce((a, r) => a + r.costoBarras, 0))}</div></label>
 ${c.soloBarras > c.mat$ ? `<div class="pl ok" style="margin-top:10px">Ahorrás $ ${fmt(c.soloBarras - c.mat$)} comprando metros sueltos</div>` : ''}</div>
+${(st.retazos || []).length ? `<div class="cd" style="${c.ahorroRet ? 'background:#F0F8F2' : ''}"><h3>Retazos guardados</h3><label class="row2" style="border:0;cursor:pointer" data-act="usaRet">${p.usaRetazos !== false ? '☑' : '☐'} Usar primero los retazos que tengo</label>${c.ahorroRet ? `<div class="sm"><b>Ahorrás $ ${fmt(c.ahorroRet)}</b> usando ${c.perfiles.reduce((s, r) => s + (r.nRet || 0), 0)} retazos.</div>` : '<div class="mut sm">Ningún retazo sirve para estas piezas.</div>'}</div>` : ''}
 <div class="cd"><h3>Si cambiás un precio acá</h3><div class="sm">Cambia solo en este presupuesto.${dueno ? ' Para cambiarlo para los próximos, hacelo en Materiales y precios.' : ''}</div>${Object.keys(p.precios || {}).length && ed ? '<a class="bt sm" style="margin-top:10px" data-act="resetPrecios">Volver a los precios de la lista</a>' : ''}</div>
 <div class="cd"><h3>Corte</h3><div class="sm">Las barras son de ${fm2(6)} m y se descuentan ${st.empresa.kerf} mm por corte. La lista de corte para el taller está en su pestaña.</div></div>
 <a class="bt pr" style="width:100%" data-go="p/${p.id}/presupuesto">Siguiente: presupuesto →</a></div></div>`;
@@ -648,6 +668,7 @@ ACT.agregarPz = () => { const p = cur(); const m = st.materiales.find(x => x.tip
 ACT.agregarUn = () => { const p = cur(); const m = st.materiales.find(x => x.tipo !== 'perfil') || st.materiales[0]; if (!m) return toast('Primero cargá materiales'); p.unidades.push({ id: uid(), mat: m.id, cant: 1, desc: '', origen: 'mano' }); save(); render(); };
 ACT.rehacer = () => { if (!confirm('Se vuelven a calcular las piezas y accesorios de la plantilla. Lo que mediste en el plano o agregaste a mano se mantiene.')) return; aplicarPlantilla(cur()); save(); render(); };
 ACT.compra = el => { cur().compra = el.dataset.v; save(); render(); };
+ACT.usaRet = () => { const p = cur(); p.usaRetazos = p.usaRetazos === false; save(); render(); };
 
 /* ----- presupuesto final ----- */
 function docPres(p, c) {
@@ -660,12 +681,13 @@ function docPres(p, c) {
 <div class="sm" style="margin-bottom:14px"><b>Cliente:</b> ${esc(cl?.nombre || '—')}${p.obra ? ' · <b>Obra:</b> ' + esc(p.obra) : ''}</div>
 <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px"><div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:15px;margin-bottom:4px">${esc(titulo(p))}</div>
 <div class="mut sm">${esc(descTrabajo(p))}</div>${p.notas ? `<div class="sm" style="margin-top:6px">${esc(p.notas)}</div>` : ''}</div>
-${p.plantilla !== 'libre' ? `<div class="modelo" style="width:200px">${dibujo(rel, 220, 130)}</div>` : ''}</div>
+${p.plantilla !== 'libre' ? `<div class="modelo" style="width:220px">${p.pdf3d !== false && cajas(p).length ? vista3d(p, rotDe(p), 240, 170) : dibujo(rel, 220, 130)}</div>` : ''}</div>
 <table><tr><th>Concepto</th><th class="n">Importe $</th></tr>
 ${p.mostrarDetalle ? detalle.map(([a, b]) => `<tr><td class="sm">${esc(a)}</td><td class="n sm">${fmt(b)}</td></tr>`).join('') : ''}
 <tr><td>Materiales</td><td class="n">${fmt(c.mat$ + c.margen)}</td></tr>
 ${c.mo ? `<tr><td>${c.moModo === 'hierro' ? 'Mano de obra' : `Fabricación (${fm2(p.horas)} h)`}</td><td class="n">${fmt(c.mo)}</td></tr>` : ''}
 ${c.coloc ? `<tr><td>Colocación en obra</td><td class="n">${fmt(c.coloc)}</td></tr>` : ''}
+${c.desc ? `<tr><td>Descuento ${fm2(p.descuento).replace(',00', '')} %</td><td class="n">− ${fmt(c.desc)}</td></tr>` : ''}
 <tr><td style="text-align:right"><b>Subtotal</b></td><td class="n"><b>${fmt(c.sub)}</b></td></tr>
 <tr><td style="text-align:right">IVA ${p.iva ?? E.iva} %</td><td class="n">${fmt(c.iva)}</td></tr>
 <tr><td style="text-align:right;font-size:16px;border:0"><b>Total</b></td><td class="n tot" style="border:0">$ ${fmt(c.total)}</td></tr></table>
@@ -702,13 +724,16 @@ ${c.moModo === 'hierro' ? `<tr><td>Hierro usado (perfiles y chapa)</td><td class
 <tr><td><b>Mano de obra</b></td><td class="n"><b>${fmt(c.mo)}</b></td></tr>` : `<tr><td>Horas de fabricación</td><td class="n">${inp('horas', p.horas)}</td></tr>
 ${mg ? `<tr><td>Valor hora</td><td class="n">${inp('valorHora', p.valorHora ?? E.valorHora)}</td></tr>` : ''}`}
 <tr><td>Colocación</td><td class="n">${inp('colocacion', p.colocacion || 0)}</td></tr>
-<tr><td>IVA</td><td class="n">${inp('iva', p.iva ?? E.iva, ' %')}</td></tr></table></div>
+<tr><td>Descuento</td><td class="n">${inp('descuento', p.descuento || 0, ' %')}</td></tr>
+<tr><td>IVA</td><td class="n">${inp('iva', p.iva ?? E.iva, ' %')}</td></tr></table>${c.desc && mg ? `<div class="note" style="margin:8px 0 0">Con este descuento tu ganancia en materiales queda en $ ${fmt(c.margen - c.desc)}.</div>` : ''}</div>
 ${mg ? `<div class="cd"><h3>Ganancia estimada</h3><div class="k">$ ${fmt(c.margen)} <span class="mut" style="font-size:13px;font-weight:500">+ mano de obra $ ${fmt(c.mo)}</span></div><div class="mut sm">Solo lo ve el dueño</div></div>` : ''}
+${cardVersiones(p)}
+${cajas(p).length ? `<div class="cd"><h3>Dibujo en el PDF</h3><label class="sm" style="display:block;cursor:pointer" data-act="pdf3d" data-v="1">${p.pdf3d !== false ? '◉' : '○'} Vista 3D</label><label class="sm" style="display:block;cursor:pointer;margin-top:6px" data-act="pdf3d" data-v="0">${p.pdf3d === false ? '◉' : '○'} Dibujo plano</label></div>` : ''}
 <div class="cd"><h3>Detalle de materiales en el PDF</h3><label class="sm" style="display:block;cursor:pointer" data-act="detalle" data-v="1">${p.mostrarDetalle ? '◉' : '○'} Mostrar cada material</label><label class="sm" style="display:block;cursor:pointer;margin-top:6px" data-act="detalle" data-v="0">${!p.mostrarDetalle ? '◉' : '○'} Mostrar solo el total de materiales</label></div>
 ${ed ? `<div class="cd"><a class="bt sm" data-act="duplicar">Duplicar presupuesto</a> <a class="bt sm rd" data-act="borrarPres">Borrar</a></div>` : ''}</div></div>`;
 }
 IN.pnum = el => { const p = cur(); p[el.dataset.k] = numd(el.value); save(); render(); };
-IN.estado = el => { const p = cur(); p.estado = el.value; if (el.value === 'enviado') p.enviado = hoy(); save(); render(); };
+IN.estado = el => { const p = cur(); p.estado = el.value; if (el.value === 'enviado') p.enviado = hoy(); if (el.value === 'aceptado') p.aceptado = p.aceptado || hoy(); save(); render(); };
 ACT.moModo = el => { cur().moModo = el.dataset.v; save(); render(); };
 ACT.detalle = el => { cur().mostrarDetalle = el.dataset.v === '1'; save(); render(); };
 ACT.duplicar = () => { const p = cur(), n = JSON.parse(JSON.stringify(p)); st.seq = Math.max(st.seq, ...st.presupuestos.map(x => x.num)) + 1; Object.assign(n, { id: uid(), num: st.seq, fecha: hoy(), estado: 'borrador', plano: null, autor: yo.id }); n.piezas = n.piezas.filter(x => x.origen !== 'plano'); st.presupuestos.push(n); save(); ir('p/' + n.id + '/datos'); };
@@ -725,8 +750,14 @@ function edCortes(p) { return listaCorte(p); }
 function listaCorte(p) {
   const c = calcular(p);
   if (!c.perfiles.length) return '<div class="cd mut">Este presupuesto no tiene perfiles para cortar.</div>';
-  return c.perfiles.map(r => `<div class="cd"><h3>${esc(r.m.nombre)} <span class="mut sm" style="font-weight:500">· ${compraTexto(r)}</span></h3><div class="tw"><table><tr><th>Barra</th><th>Cortes</th><th class="n">Sobra</th></tr>
-${r.bins.map((b, i) => `<tr><td>${b.compra === 'metro' ? '<span class="pl wa">por metro</span>' : 'Barra ' + (i + 1)}</td><td>${b.piezas.map(z => `<span class="pl nu" style="margin:2px">${fm2(z.l)} · ${esc(z.desc)}</span>`).join('')}</td><td class="n">${b.compra === 'metro' || (r.m.largo || 6) - b.usado < 0.005 ? '—' : fm2((r.m.largo || 6) - b.usado) + ' m'}</td></tr>`).join('')}</table></div></div>`).join('')
+  const grupos = {}; for (const r of c.perfiles) for (const b of r.bins) for (const z of b.piezas) { const k = z.ang || '90/90'; (grupos[k] = grupos[k] || []).push([r.m, z]); }
+  const orden = Object.keys(grupos).sort((x, y) => (x === '90/90' ? -1 : y === '90/90' ? 1 : x.localeCompare(y)));
+  const chip = z => `<span class="pl ${z.ang && z.ang !== '90/90' ? 'wa' : 'nu'}" style="margin:2px">${fm2(z.l)} · ${esc(z.desc)}${z.ang && z.ang !== '90/90' ? ' · ∠' + esc(z.ang.replace('/', ' y ')) + '°' : ''}</span>`;
+  let n = 0;
+  return `<div class="cd"><h3>Orden para cortar más rápido</h3><div class="mut sm" style="margin-bottom:6px">Así movés la sierra lo menos posible. Las piezas en ángulo se miden por el lado largo.</div>
+${orden.map(k => `<div class="row2" style="align-items:flex-start"><span><b>${++n}. Sierra a ${esc(k === '45/90' ? '45° y 90°' : k.split('/')[0] + '°')}</b><div class="mut sm">${grupos[k].length} cortes${k === '45/90' ? ': una punta a 45° y la otra a 90°' : k !== '90/90' ? ' con las dos puntas en ángulo, en sentidos opuestos' : ' rectos'}</div></span><b>${grupos[k].length}</b></div>`).join('')}</div>`
+  + c.perfiles.map(r => `<div class="cd"><h3>${esc(r.m.nombre)} <span class="mut sm" style="font-weight:500">· ${compraTexto(r)}</span></h3><div class="tw"><table><tr><th>Barra</th><th>Cortes</th><th class="n">Sobra</th></tr>
+${r.bins.map((b, i) => `<tr><td>${b.compra === 'metro' ? '<span class="pl wa">por metro</span>' : b.compra === 'retazo' ? `<span class="pl ok">retazo ${fm2(b.cap)} m</span>` : 'Barra ' + (i + 1)}</td><td>${b.piezas.map(chip).join('')}</td><td class="n">${b.compra === 'metro' || (b.cap || r.m.largo || 6) - b.usado < 0.005 ? '—' : fm2((b.cap || r.m.largo || 6) - b.usado) + ' m'}</td></tr>`).join('')}</table></div></div>`).join('')
     + `<div class="cd"><h3>Accesorios</h3><table>${c.unidades.map(u => `<tr><td>${esc(u.m.nombre)}</td><td class="n"><b>${u.x.cant}</b></td></tr>`).join('')}</table></div>`;
 }
 function vCorte() {
@@ -746,20 +777,24 @@ function vPrecios() {
     return `<tr><td class="w">${ed ? `<input type="text" value="${esc(m.nombre)}" data-in="mat" data-id="${m.id}" data-k="nombre">` : esc(m.nombre)}<div class="mut sm">${esc(m.proveedor || '')}</div></td>
 <td data-l="Tipo">${ed ? `<select data-in="mat" data-id="${m.id}" data-k="tipo">${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${m.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : TIPOS[m.tipo]}</td>
 ${m.tipo === 'perfil' ? `<td class="n" data-l="Barra 6 m $">${cel('barra', m.barra)}</td><td class="n" data-l="Por metro $">${cel('metro', m.metro)}</td><td class="n mut hidem">—</td>` : `<td class="n mut hidem">—</td><td class="n mut hidem">—</td><td class="n" data-l="Precio por ${m.tipo === 'hoja' ? 'hoja' : m.tipo === 'litro' ? 'litro' : 'unidad'} $">${cel('unidad', m.unidad)}</td>`}
+<td class="n" data-l="${m.tipo === 'hoja' ? 'Kg por hoja' : 'Kg por metro'}">${['perfil', 'hoja'].includes(m.tipo) ? (ed ? `<input class="nm" type="text" inputmode="decimal" value="${(m.tipo === 'hoja' ? m.kg : m.kgm) ? String(m.tipo === 'hoja' ? m.kg : m.kgm).replace('.', ',') : ''}" data-in="mat" data-id="${m.id}" data-k="${m.tipo === 'hoja' ? 'kg' : 'kgm'}">` : fm2(m.tipo === 'hoja' ? m.kg : m.kgm)) : '<span class="mut">—</span>'}</td>
+<td class="n" data-l="$ por kg (si cobra por kilo)">${['perfil', 'hoja'].includes(m.tipo) ? (ed ? `<input class="nm" type="text" inputmode="numeric" value="${m.porKg ? fmt(m.porKg) : ''}" placeholder="—" data-in="mat" data-id="${m.id}" data-k="porKg">` : (m.porKg ? fmt(m.porKg) : '—')) : '<span class="mut">—</span>'}</td>
 <td class="x"><span class="pl ${viejo ? 'wa' : 'ok'}">${fecha(m.act)}</span></td><td class="x">${ed ? `<a class="bt sm rd" data-act="borrarMat" data-id="${m.id}">✕</a>` : ''}</td></tr>`;
   };
   return `<div class="hd"><div><h1>Materiales y precios</h1><p>Cada perfil tiene precio por barra de 6 m y por metro cortado. Si el proveedor no vende por metro, dejalo vacío.</p></div>
 ${ed ? `<div class="row"><a class="bt" data-act="plantillaExcel">⬇ Plantilla Excel</a><label class="bt" style="cursor:pointer">⬆ Subir lista en Excel<input type="file" accept=".xlsx,.xls,.csv" data-in="excel" hidden></label><a class="bt pr" data-act="nuevoMat">＋ Material</a></div>` : ''}</div>
 ${!ed ? '<div class="note">Solo el dueño puede cambiar la lista. Podés cambiar un precio para un presupuesto puntual desde su pestaña Materiales.</div>' : ''}
-<div class="cd" style="padding:0"><div class="tw"><table class="rt"><tr><th>Material</th><th>Tipo</th><th class="n">Barra 6 m $</th><th class="n">Por metro $</th><th class="n">Por unidad / hoja / litro $</th><th>Actualizado</th><th></th></tr>
-${st.materiales.map(fila).join('') || '<tr><td colspan="7" class="mut">La lista está vacía.</td></tr>'}</table></div></div>
-<div class="note">El Excel tiene que tener estas columnas: Material, Tipo (perfil, hoja, unidad o litro), Precio barra, Precio metro, Precio unidad y Proveedor. Si un material ya existe con el mismo nombre, se actualiza su precio.</div>`;
+<div class="cd" style="padding:0"><div class="tw"><table class="rt"><tr><th>Material</th><th>Tipo</th><th class="n">Barra 6 m $</th><th class="n">Por metro $</th><th class="n">Por unidad / hoja / litro $</th><th class="n">Kg</th><th class="n">$ por kg</th><th>Actualizado</th><th></th></tr>
+${st.materiales.map(fila).join('') || '<tr><td colspan="9" class="mut">La lista está vacía.</td></tr>'}</table></div></div>
+<div class="note">Si tu proveedor cobra por kilo, poné el precio del kilo: la app calcula sola el precio de la barra, del metro o de la hoja con el peso. Si lo dejás vacío, usa los precios de las otras columnas.</div>
+${cardRetazos()}
+<div class="note">El Excel tiene que tener estas columnas: Material, Tipo (perfil, hoja, unidad o litro), Precio barra, Precio metro, Precio unidad y Proveedor. Las columnas Peso kg y Precio por kg son opcionales. Si un material ya existe con el mismo nombre, se actualiza su precio.</div>`;
 }
-IN.mat = el => { const m = mat(el.dataset.id), k = el.dataset.k; if (!m) return; m[k] = ['barra', 'metro', 'unidad'].includes(k) ? num(el.value) : el.value; if (k === 'tipo' && el.value === 'perfil') m.largo = m.largo || 6; m.act = hoy(); save(); render(); };
+IN.mat = el => { const m = mat(el.dataset.id), k = el.dataset.k; if (!m) return; m[k] = ['barra', 'metro', 'unidad', 'porKg'].includes(k) ? num(el.value) : ['kgm', 'kg'].includes(k) ? numd(el.value) : el.value; if (k === 'tipo' && el.value === 'perfil') m.largo = m.largo || 6; m.act = hoy(); save(); render(); };
 ACT.nuevoMat = () => { st.materiales.unshift({ id: uid(), nombre: 'Material nuevo', tipo: 'perfil', largo: 6, barra: 0, metro: 0, unidad: 0, proveedor: '', act: hoy() }); save(); render(); };
 ACT.borrarMat = el => { const m = mat(el.dataset.id); const usado = st.presupuestos.some(p => (p.piezas || []).concat(p.unidades || []).some(x => x.mat === m.id)); if (!confirm(usado ? `«${m.nombre}» se usa en presupuestos guardados. Si lo borrás, esas piezas quedan sin precio. ¿Borrarlo igual?` : `¿Borrar «${m.nombre}»?`)) return; st.matBorrados = (st.matBorrados || []).concat(m.id); st.materiales = st.materiales.filter(x => x.id !== m.id); save(); render(); };
 ACT.plantillaExcel = () => {
-  const filas = [['Material', 'Tipo', 'Precio barra', 'Precio metro', 'Precio unidad', 'Proveedor']].concat(st.materiales.map(m => [m.nombre, m.tipo, m.barra || '', m.metro || '', m.unidad || '', m.proveedor || '']));
+  const filas = [['Material', 'Tipo', 'Precio barra', 'Precio metro', 'Precio unidad', 'Proveedor', 'Peso kg', 'Precio por kg']].concat(st.materiales.map(m => [m.nombre, m.tipo, m.barra || '', m.metro || '', m.unidad || '', m.proveedor || '', (m.tipo === 'hoja' ? m.kg : m.kgm) || '', m.porKg || '']));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), 'Precios'); XLSX.writeFile(wb, 'lista-de-precios.xlsx');
 };
 IN.excel = async el => {
@@ -773,6 +808,8 @@ IN.excel = async el => {
       const nombre = String(col(r, 'material', 'descripcion', 'nombre')).trim(); if (!nombre) continue;
       let tipo = norm(col(r, 'tipo')); tipo = TIPOS[tipo] ? tipo : (col(r, 'barra') || col(r, 'metro') ? 'perfil' : 'unidad');
       const v = { barra: num(col(r, 'barra')), metro: num(col(r, 'metro')), unidad: num(col(r, 'unidad', 'hoja', 'litro')) };
+      const peso = numd(col(r, 'peso')), pkg = num(col(r, 'precio por kg', 'precio kg'));
+      if (peso) v[tipo === 'hoja' ? 'kg' : 'kgm'] = peso; if (pkg) v.porKg = pkg;
       const prov = String(col(r, 'proveedor')).trim() || f.name.replace(/\.[^.]+$/, '');
       const m = st.materiales.find(x => norm(x.nombre) === norm(nombre));
       if (m) { Object.assign(m, { tipo, ...v, proveedor: prov, act: hoy() }); act++; }
@@ -861,20 +898,363 @@ IN.importar = async el => {
   } catch (e) { toast('No pude leer el respaldo: ' + e.message); }
 };
 
+/* ===================== 0.4.0 ===================== */
+/* ----- medidas de perfiles para 3D y kilos ----- */
+const KGM = { c4040: 1.85, c3030: 1.10, c2020: 0.72, c6040: 2.36, t4020: 1.10, cr112: 1.45, ang112: 2.63, ang1: 1.19, pl1: 0.63, pl114: 1.18, r12: 0.89 };
+const KGH = { chl: 29.2, chp: 20.5, ch32: 74.8 };
+function medida(id) {
+  const n = (mat(id)?.nombre || '').replace(/,/g, '.');
+  let m = n.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i);
+  if (m && +m[1] >= 10) return [m[1] / 1000, m[2] / 1000];
+  m = n.match(/(\d+)\s*mm/i); if (m && /redondo/i.test(n)) return [m[1] / 1000, m[1] / 1000];
+  if (/1½|1 1\/2/.test(n)) return [0.038, /planchuela/i.test(n) ? 0.006 : 0.038];
+  if (/1¼|1 1\/4/.test(n)) return [0.032, /planchuela/i.test(n) ? 0.005 : 0.032];
+  if (/ 1"/.test(n)) return [0.025, /planchuela/i.test(n) ? 0.004 : 0.025];
+  return [0.03, 0.03];
+}
+const ANGS = ['90/90', '45/45', '45/90', '30/30', '22,5/22,5', '60/60'];
+const angTxt = a => (a || '90/90').split('/').map(x => x + '°').join(' y ');
+
+/* ----- vista 3D (isométrica, dibujada a mano) ----- */
+const COL = { hierro: '#3B424A', chapa: '#5E6670', madera: '#A47B4F', fuego: '#E8772E', gris: '#8A939C', chim: '#6A737C' };
+function cajas(p) {
+  const q = p.params || {}, B = [], bx = (x, y, z, sx, sy, sz, c = 'hierro') => { if (sx > 0 && sy > 0 && sz > 0) B.push([x, y, z, sx, sy, sz, c]); };
+  const panel = (x0, W, H, z0) => {
+    const t = medida(q.marco)[0], r = q.relleno;
+    bx(x0, 0, z0, W, t, t); bx(x0, 0, z0 + H - t, W, t, t); bx(x0, 0, z0 + t, t, t, H - 2 * t); bx(x0 + W - t, 0, z0 + t, t, t, H - 2 * t);
+    const iw = W - 2 * t, ih = H - 2 * t;
+    if (q.travesano && !['chapa', 'perforada', 'mixto'].includes(r)) bx(x0 + t, 0, z0 + H / 2 - t / 2, iw, t, t);
+    if (r === 'barrotes' || r === 'lanza' || r === 'mixto') {
+      const b = medida(q.barrote)[0], n = Math.max(1, Math.floor(iw / (q.sep || 0.12))), zb = r === 'mixto' ? z0 + t + ih / 2 : z0 + t, hb = r === 'mixto' ? ih / 2 : ih;
+      for (let i = 0; i < n; i++) { const x = x0 + t + (i + 0.5) * iw / n - b / 2; bx(x, (t - b) / 2, zb, b, b, hb + (r === 'lanza' ? t + 0.08 : 0)); if (r === 'lanza') bx(x - 0.008, (t - b) / 2 - 0.008, z0 + H + 0.08, b + 0.016, b + 0.016, 0.03); }
+      if (r === 'mixto') { bx(x0 + t, 0, z0 + t + ih / 2 - t / 2, iw, t, t); bx(x0 + t, t / 2 - 0.002, z0 + t, iw, 0.004, ih / 2 - t / 2, 'chapa'); }
+    } else if (r === 'tablillas') {
+      const [th, td] = medida(q.tablilla), n = Math.max(1, Math.floor(ih / (q.sep || 0.06)));
+      for (let i = 0; i < n; i++) bx(x0 + t, (t - td) / 2, z0 + t + (i + 0.5) * ih / n - th / 2, iw, td, th);
+    } else if (r === 'chapa' || r === 'perforada') bx(x0 + t, t / 2 - 0.002, z0 + t, iw, 0.004, ih, 'chapa');
+  };
+  const pl = p.plantilla;
+  if (pl === 'corredizo') { panel(0, q.ancho, q.alto, 0.07); bx(-0.2, -0.01, 0, q.ancho * 2 + 0.2, 0.05, 0.02, 'gris'); for (const x of [0.25, q.ancho - 0.35]) bx(x, -0.005, 0.02, 0.1, 0.05, 0.05); }
+  else if (pl === 'batiente') { const h = Math.max(1, Math.round(q.hojas || 2)), w = q.ancho / h; for (let i = 0; i < h; i++) panel(i * w + i * 0.01, w, q.alto, 0.03); }
+  else if (pl === 'reja') panel(0, q.ancho, q.alto, 0);
+  else if (pl === 'baranda') {
+    const ps = medida(q.poste)[0], pd = medida(q.pasamanos)[0], id = medida(q.inferior)[0], b = medida(q.barrote)[0], np = Math.max(1, Math.ceil(q.largo / q.postes)) + 1;
+    for (let i = 0; i < np; i++) bx(i * (q.largo - ps) / (np - 1), 0, 0, ps, ps, q.alto);
+    bx(0, (ps - pd) / 2, q.alto, q.largo, pd, pd); bx(0, (ps - id) / 2, 0.08, q.largo, id, id);
+    const n = Math.floor(q.largo / q.sep); for (let i = 1; i < n; i++) bx(i * q.largo / n, (ps - b) / 2, 0.08 + id, b, b, q.alto - 0.08 - id);
+  } else if (pl === 'mesa') {
+    const pt = medida(q.pata)[0], mt = medida(q.marco)[0], it = medida(q.inferior)[0], z = q.alto - 0.03;
+    for (const [x, y] of [[0, 0], [q.largo - pt, 0], [0, q.ancho - pt], [q.largo - pt, q.ancho - pt]]) bx(x, y, 0, pt, pt, z - mt);
+    bx(0, 0, z - mt, q.largo, mt, mt); bx(0, q.ancho - mt, z - mt, q.largo, mt, mt); bx(0, mt, z - mt, mt, q.ancho - 2 * mt, mt); bx(q.largo - mt, mt, z - mt, mt, q.ancho - 2 * mt, mt);
+    if (q.travesano) { bx(pt, 0, 0.15, q.largo - 2 * pt, it, it); bx(pt, q.ancho - it, 0.15, q.largo - 2 * pt, it, it); }
+    bx(-0.03, -0.03, z, q.largo + 0.06, q.ancho + 0.06, 0.035, 'madera');
+  } else if (pl === 'estanteria') {
+    const m = medida(q.montante)[0], n = Math.max(1, Math.round(q.estantes || 1));
+    for (const [x, y] of [[0, 0], [q.ancho - m, 0], [0, q.prof - m], [q.ancho - m, q.prof - m]]) bx(x, y, 0, m, m, q.alto);
+    for (let i = 0; i < n; i++) { const z = 0.08 + i * (q.alto - 0.12) / Math.max(1, n - 1); bx(0, 0, z, q.ancho, q.prof, 0.022, 'madera'); }
+  } else if (pl === 'estufa') {
+    const pt = medida(q.pata)[0], z = 0.15;
+    for (const [x, y] of [[0.02, 0.02], [q.ancho - pt - 0.02, 0.02], [0.02, q.prof - pt - 0.02], [q.ancho - pt - 0.02, q.prof - pt - 0.02]]) bx(x, y, 0, pt, pt, z);
+    bx(0, 0, z, q.ancho, q.prof, q.alto - z, 'chapa');
+    bx(q.ancho * 0.18, -0.006, z + (q.alto - z) * 0.28, q.ancho * 0.64, 0.006, (q.alto - z) * 0.46, 'fuego');
+    bx(q.ancho / 2 - 0.05, q.prof / 2 - 0.05, q.alto, 0.1, 0.1, 0.7, 'chim');
+  } else if (pl === 'brasero') {
+    const pt = medida(q.pata)[0];
+    for (const [x, y] of [[0.03, 0.03], [q.lado - pt - 0.03, 0.03], [0.03, q.lado - pt - 0.03], [q.lado - pt - 0.03, q.lado - pt - 0.03]]) bx(x, y, 0, pt, pt, 0.2);
+    bx(0, 0, 0.2, q.lado, q.lado, q.alto, 'chapa'); bx(0.04, 0.04, 0.2 + q.alto, q.lado - 0.08, q.lado - 0.08, 0.015, 'fuego');
+  } else if (pl === 'pergola') {
+    const ps = medida(q.poste)[0], [vw, vh] = medida(q.viga), [cw, ch] = medida(q.correa), np = Math.max(1, Math.ceil(q.largo / q.postes)) + 1;
+    for (let i = 0; i < np; i++) for (const y of [0, q.ancho - ps]) bx(i * (q.largo - ps) / (np - 1), y, 0, ps, ps, q.alto);
+    bx(0, 0, q.alto, q.largo, vh, vw); bx(0, q.ancho - vh, q.alto, q.largo, vh, vw);
+    const n = Math.floor(q.largo / q.sep) + 1; for (let i = 0; i < n; i++) bx(i * (q.largo - ch) / Math.max(1, n - 1), -0.1, q.alto + vw, ch, q.ancho + 0.2, cw);
+  }
+  return B;
+}
+function vista3d(p, rot = 35, W = 320, H = 220) {
+  const B = cajas(p); if (!B.length) return '';
+  const a = rot * Math.PI / 180, e = 24 * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
+  const pr = (x, y, z) => { const X = x * ca - y * sa, Y = x * sa + y * ca; return [X, -(Y * se + z * ce), Y * ce - z * se]; };
+  const d = [0, ce, -se], luz = [-0.45, -0.55, 0.7];
+  const sh = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+  const caras = []; let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9;
+  for (const [x, y, z, sx, sy, sz, c] of B) {
+    const v = [[x, y, z], [x + sx, y, z], [x + sx, y + sy, z], [x, y + sy, z], [x, y, z + sz], [x + sx, y, z + sz], [x + sx, y + sy, z + sz], [x, y + sy, z + sz]].map(q => pr(...q));
+    const F = [[[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[1, 2, 6, 5], [1, 0, 0]], [[3, 0, 4, 7], [-1, 0, 0]], [[4, 5, 6, 7], [0, 0, 1]], [[3, 2, 1, 0], [0, 0, -1]]];
+    for (const [ix, n] of F) {
+      const nr = [n[0] * ca - n[1] * sa, n[0] * sa + n[1] * ca, n[2]];
+      if (nr[0] * d[0] + nr[1] * d[1] + nr[2] * d[2] >= 0) continue;
+      const pts = ix.map(i => v[i]); const dep = pts.reduce((s, q) => s + q[2], 0) / 4;
+      const l = 0.62 + 0.45 * Math.max(0, nr[0] * luz[0] + nr[1] * luz[1] + nr[2] * luz[2]);
+      caras.push([dep, pts, sh(COL[c] || COL.hierro, l)]);
+      for (const q of pts) { mnx = Math.min(mnx, q[0]); mxx = Math.max(mxx, q[0]); mny = Math.min(mny, q[1]); mxy = Math.max(mxy, q[1]); }
+    }
+  }
+  caras.sort((u, w) => w[0] - u[0]);
+  const pad = 14, k = Math.min((W - 2 * pad) / (mxx - mnx || 1), (H - 2 * pad) / (mxy - mny || 1));
+  const ox = (W - (mxx - mnx) * k) / 2 - mnx * k, oy = (H - (mxy - mny) * k) / 2 - mny * k;
+  const poly = caras.map(([, pts, col]) => `<polygon points="${pts.map(q => (q[0] * k + ox).toFixed(1) + ',' + (q[1] * k + oy).toFixed(1)).join(' ')}" fill="${col}" stroke="${col}" stroke-width=".4"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="background:linear-gradient(#F6F4EF,#E9E6DF)">${poly}</svg>`;
+}
+const rotDe = p => (ui.rot || {})[p.id] ?? 35;
+ACT.rot = el => { const p = cur(); ui.rot = ui.rot || {}; ui.rot[p.id] = (rotDe(p) + (+el.dataset.v) + 360) % 360; render(); };
+ACT.vista = el => { ui.v2d = el.dataset.v === '2d'; render(); };
+ACT.pdf3d = el => { cur().pdf3d = el.dataset.v === '1'; save(); render(); };
+function cardVista(p) {
+  const tiene3d = cajas(p).length > 0;
+  if (!tiene3d) return `<div class="cd modelo"><h3>Así queda</h3>${dibujo(dibDe(p), 280, 160)}</div>`;
+  const v2 = ui.v2d;
+  return `<div class="cd modelo"><div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="sp">Así queda</h3><div class="tabs" style="margin:0"><a data-act="vista" data-v="3d" class="${!v2 ? 'on' : ''}">3D</a><a data-act="vista" data-v="2d" class="${v2 ? 'on' : ''}">Dibujo</a></div></div>
+${v2 ? dibujo(dibDe(p), 280, 160) : vista3d(p, rotDe(p))}
+${v2 ? '' : `<div class="row" style="margin-top:8px"><a class="bt sm" data-act="rot" data-v="-30">↺ Girar</a><a class="bt sm" data-act="rot" data-v="30">Girar ↻</a><span class="mut sm sp" style="text-align:right">Se arma con tus medidas</span></div>`}</div>`;
+}
+
+/* ----- retazos ----- */
+function consumirRetazos(p) {
+  if (p.retazosAplicado) return;
+  const c = calcular(p); st.retazos = st.retazos || []; let nuevos = 0, usados = 0;
+  for (const r of c.perfiles) for (const b of r.bins) {
+    if (b.ret) { st.retazos = st.retazos.filter(x => x.id !== b.ret.id); usados++; }
+    if (b.compra === 'metro') continue;
+    const sobra = (b.cap || r.m.largo || 6) - b.usado;
+    if (sobra >= 0.3) { st.retazos.push({ id: uid(), mat: r.m.id, largo: +sobra.toFixed(3), origen: p.num, fecha: hoy() }); nuevos++; }
+  }
+  p.retazosAplicado = true;
+  toast(`Retazos: ${usados} usados, ${nuevos} guardados`);
+}
+function cardRetazos() {
+  const l = (st.retazos || []).slice().sort((a, b) => (mat(a.mat)?.nombre || '').localeCompare(mat(b.mat)?.nombre || '') || b.largo - a.largo), g = [];
+  for (const r of l) { const k = r.mat + '|' + r.largo + '|' + (r.origen || 0) + '|' + (r.usadoEn ? 1 : 0), x = g.find(y => y.k === k); if (x) x.ids.push(r.id); else g.push({ k, r, ids: [r.id] }); }
+  const ed = can('presupuestar'), perfiles = st.materiales.filter(m => m.tipo === 'perfil');
+  return `<div class="cd"><div class="row"><h3 class="sp" style="margin:0">Retazos guardados</h3>${ed ? '<a class="bt sm" data-act="nuevoRet">＋ Retazo</a>' : ''}</div>
+<div class="mut sm" style="margin:6px 0 8px">Se guardan solos al marcar «Cortado» en una obra: los sobrantes de 30 cm o más. Los presupuestos nuevos los usan primero.</div>
+${g.length ? `<table>${g.map(({ r, ids }) => `<tr><td>${ed && !r.origen ? `<select data-in="retMat" data-id="${ids.join(',')}">${perfiles.map(m => `<option value="${m.id}" ${m.id === r.mat ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>` : esc(mat(r.mat)?.nombre || '(material borrado)')}<div class="mut sm">${r.origen ? 'del N.º ' + String(r.origen).padStart(4, '0') : 'cargado a mano'}${r.usadoEn ? ' · reservado' : ''}</div></td><td class="n"><b>${ids.length > 1 ? ids.length + ' × ' : ''}${fm2(r.largo)} m</b></td><td class="x" style="width:40px">${ed ? `<a class="bt sm rd" data-act="borrarRet" data-id="${ids[0]}">✕</a>` : ''}</td></tr>`).join('')}</table>` : '<div class="mut sm">Todavía no hay retazos.</div>'}</div>`;
+}
+ACT.borrarRet = el => { st.retazos = (st.retazos || []).filter(r => r.id !== el.dataset.id); save(); render(); };
+IN.retMat = el => { const ids = el.dataset.id.split(','); for (const r of st.retazos || []) if (ids.includes(r.id)) r.mat = el.value; save(); render(); };
+ACT.nuevoRet = () => {
+  const m = st.materiales.find(x => x.tipo === 'perfil'); if (!m) return;
+  const l = numd(prompt('Largo del retazo en metros (por ejemplo 1,20). Después elegís el perfil en la lista.') || ''); if (!(l > 0)) return;
+  st.retazos = st.retazos || []; st.retazos.push({ id: uid(), mat: m.id, largo: l, origen: 0, fecha: hoy() }); save(); render();
+};
+
+/* ----- obra y cobros ----- */
+const ETAPAS = [['comprado', 'Material comprado'], ['cortado', 'Cortado'], ['soldado', 'Soldado'], ['pintado', 'Pintado'], ['colocado', 'Colocado']];
+const cobrado = p => (p.cobros || []).reduce((a, x) => a + (x.monto || 0), 0);
+function edObra(p) {
+  const c = calcular(p), co = cobrado(p), saldo = c.total - co, pct = c.total ? Math.min(100, Math.round(co / c.total * 100)) : 0, ed = can('presupuestar');
+  const et = p.etapas || {}, sigEt = ETAPAS.find(([k]) => !et[k]);
+  const dE = p.entrega ? Math.ceil((new Date(p.entrega + 'T12:00:00') - new Date(hoy() + 'T12:00:00')) / 864e5) : null;
+  const real = p.real || {}, vh = p.valorHora ?? st.empresa.valorHora;
+  const matReal = real.materiales ?? c.mat$, hReal = real.horas ?? p.horas, dif = (c.mat$ - matReal) + ((p.horas || 0) - (hReal || 0)) * vh;
+  return `${p.estado !== 'aceptado' ? `<div class="note">Este presupuesto todavía no está aceptado. Cuando el cliente diga que sí, marcalo como aceptado y seguí la obra desde acá.${ed ? ' <a href="#" data-act="aceptar">Marcar como aceptado</a>' : ''}</div>` : ''}
+<div class="g side"><div>
+<div class="cd"><h3>Cobro</h3>
+<div class="row2"><span>Total del presupuesto</span><b>$ ${fmt(c.total)}</b></div>
+${(p.cobros || []).map(x => `<div class="row2"><span>${esc(x.nota || 'Cobro')} ${fecha(x.fecha)}</span><span><b style="color:#1D7A3A">$ ${fmt(x.monto)}</b> ${ed ? `<a class="bt sm" data-go="recibo/${p.id}/${x.id}">Recibo</a> <a class="bt sm rd" data-act="borrarCobro" data-id="${x.id}">✕</a>` : ''}</span></div>`).join('')}
+<div class="row2" style="border:0"><span>${saldo > 0 ? 'Falta cobrar' : 'Cobrado todo'}</span><b style="color:${saldo > 0 ? '#B5560F' : '#1D7A3A'}">$ ${fmt(Math.max(0, saldo))}</b></div>
+<div class="bar" style="margin:8px 0 4px"><i style="width:${pct}%"></i></div><div class="mut sm">Cobrado ${pct} %</div>
+${ed && saldo > 0 ? `<div class="g g2" style="gap:8px;margin-top:10px"><div><label class="f">Monto $</label><input type="text" inputmode="numeric" id="cb-m" value="${fmt(co ? saldo : Math.round(c.total / 2))}"></div><div><label class="f">Concepto</label><input type="text" id="cb-n" value="${co ? 'Saldo' : 'Seña'}"></div></div>
+<a class="bt pr" style="width:100%;margin-top:10px" data-act="cobrar">＋ Registrar cobro</a>` : ''}</div>
+<div class="cd"><h3>Avance en el taller</h3>
+${ETAPAS.map(([k, t], i) => { const h = et[k], act = sigEt && sigEt[0] === k; return `<div class="stp" ${ed ? `data-act="etapa" data-v="${k}" style="cursor:pointer"` : ''}><div class="d ${h ? 'ok' : act ? '' : 'nu'}" style="${act ? 'background:#FFF1E6;color:#E8772E' : ''}">${h ? '✓' : act ? '●' : i + 1}</div><span class="sp" style="${h || act ? '' : 'color:#6A747E'}">${act ? '<b>' + t + '</b>' : t}</span><span class="mut sm">${h ? fecha(h) : act ? 'siguiente' : ''}</span></div>`; }).join('')}
+<div class="mut sm" style="margin-top:8px">Tocá un paso para marcarlo. Al marcar «Cortado» se descuentan los retazos usados y se guardan los sobrantes.</div></div></div><div>
+<div class="cd"><h3>Entrega</h3>${ed ? `<input type="date" value="${p.entrega || ''}" data-in="entrega">` : fecha(p.entrega)}
+<div class="mut sm" style="margin-top:6px">${dE === null ? 'Poné la fecha que le prometiste al cliente.' : dE > 0 ? `Faltan ${dE} días.` : dE === 0 ? 'Es hoy.' : `Se pasó por ${-dE} días.`}</div></div>
+<div class="cd"><h3>Lo que pasó en realidad</h3><div class="mut sm" style="margin-bottom:8px">Al terminar, cargá las horas y lo que gastaste. Sirve para ajustar los próximos presupuestos.</div>
+<table><tr><td>Horas reales <span class="mut sm">(presupuestadas ${fm2(p.horas || 0)})</span></td><td class="n">${ed ? `<input class="nm" type="text" inputmode="decimal" value="${real.horas ?? ''}" placeholder="${fm2(p.horas || 0)}" data-in="real" data-k="horas">` : fm2(hReal)}</td></tr>
+<tr><td>Materiales reales $ <span class="mut sm">(presupuestado ${fmt(c.mat$)})</span></td><td class="n">${ed ? `<input class="nm" type="text" inputmode="numeric" value="${real.materiales != null ? fmt(real.materiales) : ''}" placeholder="${fmt(c.mat$)}" data-in="real" data-k="materiales">` : fmt(matReal)}</td></tr>
+<tr><td><b>Diferencia</b></td><td class="n"><span class="pl ${dif > 0 ? 'ok' : dif < 0 ? 'er' : 'nu'}">${dif > 0 ? '+' : dif < 0 ? '−' : ''}$ ${fmt(Math.abs(dif))}</span></td></tr></table></div></div></div>`;
+}
+ACT.aceptar = () => { const p = cur(); p.estado = 'aceptado'; p.aceptado = hoy(); save(); render(); };
+ACT.cobrar = () => { const p = cur(), m = num($('#cb-m').value); if (!(m > 0)) return toast('Falta el monto'); p.cobros = p.cobros || []; p.cobros.push({ id: uid(), fecha: hoy(), monto: m, nota: $('#cb-n').value.trim() || 'Cobro' }); if (p.estado !== 'aceptado') { p.estado = 'aceptado'; p.aceptado = hoy(); } save(); render(); };
+ACT.borrarCobro = el => { const p = cur(); if (!confirm('¿Borrar este cobro?')) return; p.cobros = p.cobros.filter(x => x.id !== el.dataset.id); save(); render(); };
+ACT.etapa = el => {
+  const p = cur(), k = el.dataset.v; p.etapas = p.etapas || {};
+  if (p.etapas[k]) { delete p.etapas[k]; } else { p.etapas[k] = hoy(); if (k === 'cortado') consumirRetazos(p); if (p.estado !== 'aceptado') { p.estado = 'aceptado'; p.aceptado = p.aceptado || hoy(); } }
+  save(); render();
+};
+IN.entrega = el => { cur().entrega = el.value; save(); render(); };
+IN.real = el => { const p = cur(); p.real = p.real || {}; const v = el.value.trim(); p.real[el.dataset.k] = v === '' ? undefined : (el.dataset.k === 'horas' ? numd(v) : num(v)); save(); render(); };
+function vRecibo(pid, cid) {
+  const p = st.presupuestos.find(x => x.id === pid), x = p && (p.cobros || []).find(z => z.id === cid); if (!x) return 'No encontrado';
+  const E = st.empresa, c = calcular(p), antes = p.cobros.filter(z => z !== x && (z.fecha < x.fecha || (z.fecha === x.fecha && p.cobros.indexOf(z) < p.cobros.indexOf(x)))).reduce((a, z) => a + z.monto, 0);
+  setTimeout(() => window.print(), 400);
+  return `<div style="padding:16px"><div class="row noprint" style="max-width:780px;margin:0 auto 12px"><a class="bt" data-go="p/${p.id}/obra">← Volver</a><a class="bt pr" data-act="imprimir">Imprimir o guardar PDF</a></div>
+<div class="doc"><div style="display:flex;justify-content:space-between;border-bottom:3px solid #E8772E;padding-bottom:12px;margin-bottom:16px"><div><div style="font-size:20px;font-weight:700">${esc(E.nombre)}</div><div class="mut sm">${esc([E.tel, E.direccion].filter(Boolean).join(' · '))}</div></div><div style="text-align:right"><b>Recibo</b><div class="mut sm">${fecha(x.fecha)}</div></div></div>
+<p>Recibimos de <b>${esc(cli(p.cliente)?.nombre || '—')}</b> la suma de <b>$ ${fmt(x.monto)}</b> en concepto de ${esc(x.nota.toLowerCase())} del presupuesto N.º ${String(p.num).padStart(4, '0')} (${esc(titulo(p))}).</p>
+<table><tr><td>Total del trabajo</td><td class="n">$ ${fmt(c.total)}</td></tr><tr><td>Cobrado antes</td><td class="n">$ ${fmt(antes)}</td></tr><tr><td>Este pago</td><td class="n">$ ${fmt(x.monto)}</td></tr><tr><td><b>Saldo</b></td><td class="n"><b>$ ${fmt(Math.max(0, c.total - antes - x.monto))}</b></td></tr></table></div></div>`;
+}
+
+/* ----- versiones ----- */
+const SNAP = ['plantilla', 'params', 'piezas', 'unidades', 'precios', 'compra', 'horas', 'colocacion', 'margen', 'valorHora', 'iva', 'moModo', 'moFactor', 'descuento', 'titulo', 'notas', 'usaRetazos'];
+const snap = p => JSON.parse(JSON.stringify(Object.fromEntries(SNAP.map(k => [k, p[k]]))));
+function cardVersiones(p) {
+  const v = p.versiones || [], ed = can('presupuestar'), tot = calcular(p).total;
+  return `<div class="cd"><div class="row"><h3 class="sp" style="margin:0">Versiones</h3>${ed ? '<a class="bt sm" data-act="guardarVer">Guardar versión</a>' : ''}</div>
+<div class="mut sm" style="margin:6px 0 8px">Si el cliente pide un cambio, guardá la versión de ahora antes de cambiar. Así podés volver a la anterior.</div>
+<div class="it" style="box-shadow:none;border:1.5px solid #E8772E;background:#FFF9F4;padding:10px 12px;margin-bottom:6px"><div class="tx"><b>Versión ${v.length + 1} · actual</b><span>${esc(titulo(p))}</span></div><div class="mo"><b>$ ${fmt(tot)}</b></div></div>
+${v.slice().reverse().map(x => `<div class="it" style="box-shadow:none;border:1.5px solid #DDE1E5;padding:10px 12px;margin-bottom:6px"><div class="tx"><b>Versión ${x.n} · ${fecha(x.fecha)}</b><span>${esc(x.nota || '')}</span></div><div class="mo"><b>$ ${fmt(x.total)}</b>${ed ? `<a class="bt sm" style="margin-top:4px" data-act="volverVer" data-n="${x.n}">Volver a esta</a>` : ''}</div></div>`).join('')}</div>`;
+}
+ACT.guardarVer = () => { const p = cur(), nota = prompt('¿Qué tiene esta versión? (por ejemplo «barrotes cada 11 cm»)', ''); if (nota === null) return; p.versiones = p.versiones || []; p.versiones.push({ n: p.versiones.length + 1, fecha: hoy(), nota: nota.trim(), total: calcular(p).total, snap: snap(p) }); save(); toast('Versión guardada'); render(); };
+ACT.volverVer = el => {
+  const p = cur(), x = (p.versiones || []).find(v => v.n === +el.dataset.n); if (!x) return;
+  if (!confirm(`Lo de ahora se guarda como una versión más y el presupuesto vuelve a la versión ${x.n}. ¿Seguir?`)) return;
+  p.versiones.push({ n: p.versiones.length + 1, fecha: hoy(), nota: 'antes de volver a la versión ' + x.n, total: calcular(p).total, snap: snap(p) });
+  Object.assign(p, JSON.parse(JSON.stringify(x.snap))); save(); render();
+};
+
+/* ----- lista de compra ----- */
+function vCompra() {
+  const cand = st.presupuestos.filter(p => p.estado === 'aceptado' && !(p.etapas || {}).comprado || p.estado !== 'perdido' && (ui.compraSel || []).includes(p.id)).concat(st.presupuestos.filter(p => ['borrador', 'enviado'].includes(p.estado) && !(ui.compraSel || []).includes(p.id)));
+  const lista = [...new Map(cand.map(p => [p.id, p])).values()];
+  if (!ui.compraSel) ui.compraSel = lista.filter(p => p.estado === 'aceptado').map(p => p.id);
+  const sel = lista.filter(p => ui.compraSel.includes(p.id));
+  const items = {};
+  for (const p of sel) { const c = calcular(p);
+    for (const r of c.perfiles) { const o = items[r.m.id] = items[r.m.id] || { m: r.m, barras: 0, metros: 0, cant: 0, costo: 0 }; o.barras += r.nBarras; o.metros += r.metros; o.costo += r.costo; }
+    for (const u of c.unidades) { const o = items[u.m.id] = items[u.m.id] || { m: u.m, barras: 0, metros: 0, cant: 0, costo: 0 }; o.cant += u.x.cant; o.costo += u.costo; } }
+  const kg = o => o.m.tipo === 'perfil' ? (o.barras * (o.m.largo || 6) + o.metros) * (o.m.kgm || 0) : o.m.tipo === 'hoja' ? o.cant * (o.m.kg || 0) : 0;
+  const prov = {}; for (const o of Object.values(items)) (prov[o.m.proveedor || 'Sin proveedor'] = prov[o.m.proveedor || 'Sin proveedor'] || []).push(o);
+  const qtxt = o => o.m.tipo === 'perfil' ? [o.barras ? o.barras + (o.barras === 1 ? ' barra' : ' barras') + ' de ' + fm2(o.m.largo || 6) + ' m' : '', o.metros ? fm2(o.metros) + ' m cortados' : ''].filter(Boolean).join(' + ') : `${fm2(o.cant)} ${o.m.tipo === 'hoja' ? 'hojas' : o.m.tipo === 'litro' ? 'L' : 'u.'}`;
+  ui.compraTxt = {};
+  const bloques = Object.entries(prov).map(([pv, l]) => {
+    const tk = l.reduce((a, o) => a + kg(o), 0), tc = l.reduce((a, o) => a + o.costo, 0);
+    ui.compraTxt[pv] = `Hola, te hago un pedido:\n` + l.map(o => `- ${o.m.nombre}: ${qtxt(o)}`).join('\n') + `\nGracias.`;
+    return `<div class="cd"><h3>${esc(pv)}</h3>${l.map(o => `<div class="row2"><span>${esc(o.m.nombre)}<div class="mut sm">${qtxt(o)}${kg(o) ? ' · ' + fmt(kg(o)) + ' kg' : ''}</div></span><b>$ ${fmt(o.costo)}</b></div>`).join('')}
+<div class="row2" style="border-top:2px solid #1E2328;border-bottom:0;margin-top:4px"><b>Total${tk ? ' · ' + fmt(tk) + ' kg' : ''}</b><b>$ ${fmt(tc)}</b></div>
+<a class="bt pr" style="width:100%;margin-top:10px" data-act="waCompra" data-v="${esc(pv)}">Mandar pedido por WhatsApp</a></div>`;
+  }).join('');
+  return `<div class="hd"><div><h1>Lista de compra</h1><p>Juntá varias obras y comprá todo junto.</p></div></div>
+<div class="cd"><h3>¿Qué obras entran?</h3>${lista.length ? lista.map(p => `<label class="row2" style="cursor:pointer" data-act="compraSel" data-id="${p.id}"><span>${ui.compraSel.includes(p.id) ? '☑' : '☐'} N.º ${String(p.num).padStart(4, '0')} · ${esc(cli(p.cliente)?.nombre || titulo(p))}</span><span class="pl ${(ESTADOS[p.estado] || ESTADOS.borrador)[1]}">${(ESTADOS[p.estado] || ESTADOS.borrador)[0]}</span></label>`).join('') : '<div class="mut sm">No hay obras para comprar.</div>'}</div>
+${sel.length ? bloques : ''}
+<div class="mut sm" style="text-align:center">WhatsApp se abre con la lista escrita, sin precios, y vos elegís a quién mandarla. Los kilos salen del peso por metro de cada perfil, que podés cambiar en Precios.</div>`;
+}
+ACT.compraSel = el => { const id = el.dataset.id, s = ui.compraSel || []; ui.compraSel = s.includes(id) ? s.filter(x => x !== id) : s.concat(id); render(); };
+ACT.waCompra = el => { const t = (ui.compraTxt || {})[el.dataset.v]; if (t) window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); };
+
+/* ----- resultados ----- */
+function vResultados() {
+  const mes = ui.mes || hoy().slice(0, 7), [y, m] = mes.split('-').map(Number);
+  const nombreMes = new Date(y, m - 1, 15).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' });
+  const term = st.presupuestos.filter(p => ((p.etapas || {}).colocado || '').startsWith(mes));
+  const cob = st.presupuestos.reduce((a, p) => a + (p.cobros || []).filter(x => x.fecha.startsWith(mes)).reduce((s, x) => s + x.monto, 0), 0);
+  let gan = 0, hMas = 0;
+  const filas = term.map(p => { const c = calcular(p), r = p.real || {}, vh = p.valorHora ?? st.empresa.valorHora, mr = r.materiales ?? c.mat$, hr = r.horas ?? p.horas;
+    const dif = (c.mat$ - mr) + ((p.horas || 0) - (hr || 0)) * vh; gan += c.sub - mr; hMas += (hr || 0) - (p.horas || 0);
+    const det = r.horas == null && r.materiales == null ? 'sin datos reales cargados' : `${fm2(p.horas || 0)} h presupuestadas · ${fm2(hr || 0)} h reales${mr !== c.mat$ ? ` · material ${mr < c.mat$ ? 'menos' : 'más'} $ ${fmt(Math.abs(c.mat$ - mr))}` : ''}`;
+    return `<div class="row2"><span>${esc(titulo(p))}<div class="mut sm">${det}</div></span><span class="pl ${dif > 0 ? 'ok' : dif < 0 ? 'er' : 'nu'}">${dif > 0 ? '+' : dif < 0 ? '−' : ''}$ ${fmt(Math.abs(dif))}</span></div>`; });
+  const env = st.presupuestos.filter(p => (p.enviado || p.fecha || '').startsWith(mes) && ['enviado', 'aceptado', 'perdido'].includes(p.estado)), ac = env.filter(p => p.estado === 'aceptado');
+  return `<div class="hd"><div><h1>¿Cuánto ganaste?</h1><p>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} · ${term.length} ${term.length === 1 ? 'obra terminada' : 'obras terminadas'}</p></div><div class="row"><a class="bt sm" data-act="mes" data-v="-1">‹</a><a class="bt sm" data-act="mes" data-v="1">›</a></div></div>
+<div class="g g4 kp" style="margin-bottom:12px"><div class="kpi"><div class="l">Cobrado en el mes</div><div class="v">$ ${fmt(cob)}</div></div>
+<div class="kpi"><div class="l">Te quedó, sin materiales</div><div class="v" style="color:#1D7A3A">$ ${fmt(gan)}</div><div class="s mut">obras terminadas, sin IVA</div></div>
+<div class="kpi"><div class="l">Presupuestos aceptados</div><div class="v">${ac.length} de ${env.length}</div><div class="s mut">${env.length ? Math.round(ac.length / env.length * 100) + ' %' : 'ninguno enviado'}</div></div>
+<div class="kpi"><div class="l">Horas ${hMas >= 0 ? 'de más' : 'de menos'}</div><div class="v" style="color:${hMas > 0 ? '#B5560F' : '#1D7A3A'}">${hMas > 0 ? '+' : ''}${fm2(hMas)} h</div><div class="s mut">sobre lo presupuestado</div></div></div>
+<div class="cd"><h3>Presupuestado contra real</h3>${filas.join('') || '<div class="mut sm">Cuando marques «Colocado» en una obra, aparece acá.</div>'}</div>
+<div class="note">Cargá las horas y los materiales reales en la pestaña «Obra y cobros» de cada presupuesto.</div>`;
+}
+ACT.mes = el => { const [y, m] = (ui.mes || hoy().slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + (+el.dataset.v), 15); ui.mes = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); render(); };
+
+/* ----- herramientas: ángulos y chapa ----- */
+const HV = () => (ui.h = ui.h || { tab: 'angulos', n: 6, th: 90, alto: 2.8, largo: 3.5, D: 0.6, d: 0.2, h: 0.4, e: 2, Dc: 0.3, Hc: 1, A: 1, Bt: 0.8, a: 0.2, b: 0.2, ht: 0.6, d1: 0.0508, d2: 0.0762 });
+function hin(k, t, suf = 'm') { return `<div><label class="f">${t}</label><div class="row" style="flex-wrap:nowrap;gap:6px"><input type="text" inputmode="decimal" value="${String(HV()[k]).replace('.', ',')}" data-in="hv" data-k="${k}"><span class="mut sm">${suf}</span></div></div>`; }
+IN.hv = el => { HV()[el.dataset.k] = numd(el.value); render(); };
+ACT.htab = el => { HV().tab = el.dataset.v; render(); };
+const g1 = x => (Math.round(x * 10) / 10).toLocaleString('es-UY');
+const cm = x => (Math.round(x * 1000) / 10).toLocaleString('es-UY') + ' cm';
+function vHerramientas() {
+  const h = HV(), tabs = [['angulos', 'Ángulos de corte'], ['cono', 'Cono y reducción'], ['cilindro', 'Cilindro'], ['tolva', 'Tolva'], ['pescado', 'Boca de pescado']];
+  let body = '';
+  if (h.tab === 'angulos') {
+    const pol = 180 / Math.max(3, h.n), un = (180 - h.th) / 2, al = Math.atan2(h.alto, h.largo) * 180 / Math.PI, zl = Math.hypot(h.alto, h.largo);
+    body = `<div class="g g3">
+<div class="cd"><h3>Marco o figura de lados iguales</h3><div class="g g2" style="gap:8px">${hin('n', 'Cantidad de lados', '')}</div><div class="k" style="margin-top:10px">Sierra a ${g1(pol)}°</div><div class="mut sm">Cada punta de cada lado. 4 lados es un marco común a 45°, 6 lados un hexágono a 30° y 8 lados un octógono a 22,5°.</div></div>
+<div class="cd"><h3>Unir dos piezas en ángulo</h3><div class="g g2" style="gap:8px">${hin('th', 'Ángulo entre las piezas', '°')}</div><div class="k" style="margin-top:10px">Sierra a ${g1(un)}°</div><div class="mut sm">En cada pieza. Una esquina recta (90°) va a 45°; una esquina de 120° va a 30°. Si el ángulo es 180° las piezas van rectas.</div></div>
+<div class="cd"><h3>Escalera, techo o rampa</h3><div class="g g2" style="gap:8px">${hin('alto', 'Altura')}${hin('largo', 'Largo en el piso')}</div><div class="k" style="margin-top:10px">${g1(al)}° de inclinación</div><div class="mut sm">Largo inclinado: ${fm2(zl)} m. Los barrotes verticales se cortan a ${g1(al)}° en las dos puntas, y la pieza inclinada se corta a ${g1(90 - al)}° donde apoya en el piso.</div></div></div>
+<div class="note">Las piezas a 45° se miden por el lado largo, de punta a punta. Para cortar más rápido, hacé primero todos los cortes con la sierra a 90° y después los de 45°: la lista de corte de cada presupuesto ya te los agrupa así.</div>`;
+  } else if (h.tab === 'cono') {
+    const e = h.e / 1000, Dm = h.D - e, dm = h.d > 0 ? Math.max(0, h.d - e) : 0, dr = (Dm - dm) / 2, s = Math.hypot(h.h, dr);
+    if (!(dr > 0) || !(h.h > 0)) body = '<div class="note">El diámetro mayor tiene que ser más grande que el menor, y la altura mayor que cero. Si los dos diámetros son iguales, usá Cilindro.</div>';
+    else {
+      const R = (Dm / 2) * s / dr, r = R - s, th = 360 * (Dm / 2) / R, cu = 2 * R * Math.sin(Math.min(th, 359.9) * Math.PI / 360), area = th / 360 * Math.PI * (R * R - r * r);
+      body = `<div class="g side"><div class="cd"><div class="g g3" style="gap:8px">${hin('D', 'Diámetro mayor')}${hin('d', 'Diámetro menor (0 = punta)')}${hin('h', 'Altura')}${hin('e', 'Espesor de la chapa', 'mm')}</div>
+<div class="cv" style="margin-top:12px;background:#fff">${svgSector(R, r, th)}</div></div><div>
+<div class="cd"><h3>Cómo marcarlo en la chapa</h3><div class="row2"><span>Radio mayor</span><b>${cm(R)}</b></div>${r > 0.0005 ? `<div class="row2"><span>Radio menor</span><b>${cm(r)}</b></div>` : ''}<div class="row2"><span>Ángulo de la abertura</span><b>${g1(th)}°</b></div>${th < 360 ? `<div class="row2"><span>Cuerda (de punta a punta)</span><b>${cm(cu)}</b></div>` : ''}<div class="row2" style="border:0"><span>Chapa necesaria</span><b>${fm2(area)} m²</b></div>
+<div class="mut sm" style="margin-top:8px">Con un compás o una cinta desde el mismo centro, trazá los dos arcos. Abrí el ángulo con un transportador o midiendo la cuerda sobre el arco mayor. Las medidas ya usan la mitad del espesor para que cierre justo. Sumá el solape si lo unís con remaches.</div></div>
+${h.D > 0.45 ? '<div class="mut sm" style="margin-top:8px">Es más grande que una hoja A4: marcalo en la chapa con un hilo o una regla usando el radio mayor y el menor.</div>' : '<a class="bt" style="width:100%" data-act="imprPlant" data-v="cono">Imprimir plantilla a tamaño real</a>'}</div></div>`;
+    }
+  } else if (h.tab === 'cilindro') {
+    const e = h.e / 1000, L = Math.PI * (h.Dc - e);
+    body = `<div class="g side"><div class="cd"><div class="g g3" style="gap:8px">${hin('Dc', 'Diámetro exterior')}${hin('Hc', 'Altura')}${hin('e', 'Espesor de la chapa', 'mm')}</div>
+<div class="cv" style="margin-top:12px;background:#fff">${svgRect(L, h.Hc)}</div></div><div class="cd"><h3>Medidas para cortar</h3><div class="row2"><span>Largo del desarrollo</span><b>${cm(L)}</b></div><div class="row2"><span>Alto</span><b>${cm(h.Hc)}</b></div><div class="row2" style="border:0"><span>Chapa necesaria</span><b>${fm2(L * h.Hc)} m²</b></div>
+<div class="mut sm" style="margin-top:8px">El largo usa el diámetro del medio de la chapa (exterior menos el espesor), así al rolarlo cierra justo.</div></div></div>`;
+  } else if (h.tab === 'tolva') {
+    const sF = Math.hypot(h.ht, (h.Bt - h.b) / 2), sL = Math.hypot(h.ht, (h.A - h.a) / 2), ar = Math.hypot(h.ht, (h.A - h.a) / 2, (h.Bt - h.b) / 2);
+    body = `<div class="g side"><div class="cd"><div class="g g3" style="gap:8px">${hin('A', 'Boca de arriba: ancho')}${hin('Bt', 'Boca de arriba: fondo')}${hin('a', 'Boca de abajo: ancho')}${hin('b', 'Boca de abajo: fondo')}${hin('ht', 'Altura')}</div>
+<div class="g g2" style="margin-top:12px;gap:10px"><div class="cv" style="background:#fff">${svgTrap(h.A, h.a, sF)}</div><div class="cv" style="background:#fff">${svgTrap(h.Bt, h.b, sL)}</div></div></div>
+<div class="cd"><h3>4 piezas: 2 de cada una</h3><div class="row2"><span>Frente y fondo</span><b>${cm(h.A)} arriba · ${cm(h.a)} abajo</b></div><div class="row2"><span>Alto de frente y fondo</span><b>${cm(sF)}</b></div>
+<div class="row2"><span>Costados</span><b>${cm(h.Bt)} arriba · ${cm(h.b)} abajo</b></div><div class="row2"><span>Alto de los costados</span><b>${cm(sL)}</b></div><div class="row2" style="border:0"><span>Largo de cada arista</span><b>${cm(ar)}</b></div>
+<div class="mut sm" style="margin-top:8px">Los altos son los reales de cada pieza, medidos por el centro, no la altura de la tolva. Marcá el trapecio y comprobá que la arista dé esa medida.</div></div></div>`;
+  } else if (h.tab === 'pescado') {
+    const r1 = h.d1 / 2, r2 = h.d2 / 2;
+    if (!(r2 >= r1) || !(r1 > 0)) body = '<div class="note">El caño donde apoya tiene que ser igual o más grande que el caño que cortás.</div>';
+    else {
+      const pts = [...Array(13)].map((_, i) => { const t = i / 12 * 2 * Math.PI; return r2 - Math.sqrt(r2 * r2 - Math.pow(r1 * Math.sin(t), 2)); });
+      body = `<div class="g side"><div class="cd"><div class="g g2" style="gap:8px">${hin('d1', 'Diámetro del caño que cortás')}${hin('d2', 'Diámetro del caño donde apoya')}</div>
+<div class="cv" style="margin-top:12px;background:#fff">${svgPescado(r1, r2)}</div><div class="mut sm" style="margin-top:6px">Para caños que se cruzan en ángulo recto.</div></div><div>
+<div class="cd"><h3>Cómo marcarlo</h3><div class="sm" style="margin-bottom:8px">Dividí el contorno del caño en 12 partes iguales de ${cm(Math.PI * h.d1 / 12)} y marcá desde la punta estas medidas hacia atrás:</div>
+${pts.slice(0, 7).map((y, i) => `<div class="row2"><span>Marca ${i}${i === 0 || i === 6 ? '' : ' y ' + (12 - i)}</span><b>${cm(y)}</b></div>`).join('')}
+<div class="mut sm" style="margin-top:8px">Uní las marcas con una línea suave y cortá. También podés imprimir la plantilla y enrollarla en el caño.</div></div>
+<a class="bt" style="width:100%" data-act="imprPlant" data-v="pescado">Imprimir plantilla a tamaño real</a></div></div>`;
+    }
+  }
+  return `<div class="hd"><div><h1>Ángulos y chapa</h1><p>Herramientas para el taller: ángulos de corte y desarrollos de chapa a escala.</p></div></div>
+<div class="tabs">${tabs.map(([k, t]) => `<a data-act="htab" data-v="${k}" class="${h.tab === k ? 'on' : ''}">${t}</a>`).join('')}</div>${body}`;
+}
+function svgSector(R, r, th, mm) {
+  const a = Math.min(th, 359.99) * Math.PI / 180, a0 = -Math.PI / 2 - a / 2, a1 = a0 + a, big = a > Math.PI ? 1 : 0;
+  const P = (rad, t) => [rad * Math.cos(t), rad * Math.sin(t)];
+  const [x1, y1] = P(R, a0), [x2, y2] = P(R, a1), [x3, y3] = P(r, a1), [x4, y4] = P(r, a0);
+  const xs = [x1, x2, x3, x4, 0], ys = [y1, y2, y3, y4, 0]; for (let t = a0; t <= a1; t += 0.05) { xs.push(R * Math.cos(t)); ys.push(R * Math.sin(t)); }
+  const mnx = Math.min(...xs), mxx = Math.max(...xs), mny = Math.min(...ys), mxy = Math.max(...ys), w = mxx - mnx, hh = mxy - mny;
+  const path = `M${x1} ${y1} A${R} ${R} 0 ${big} 1 ${x2} ${y2} L${x3} ${y3} ${r > 0 ? `A${r} ${r} 0 ${big} 0 ${x4} ${y4}` : ''} Z`;
+  const sw = Math.max(w, hh) / 250;
+  const size = mm ? `width="${(w * 1000).toFixed(1)}mm" height="${(hh * 1000).toFixed(1)}mm"` : '';
+  return `<svg ${size} viewBox="${mnx - sw * 4} ${mny - sw * 4} ${w + sw * 8} ${hh + sw * 8}"><path d="${path}" fill="#FFF1E6" stroke="#E8772E" stroke-width="${sw * (mm ? 0.6 : 2)}"/><circle cx="0" cy="0" r="${sw * 2}" fill="#2B3137"/><line x1="0" y1="0" x2="${x1}" y2="${y1}" stroke="#8A939C" stroke-dasharray="${sw * 4} ${sw * 3}" stroke-width="${sw}"/><line x1="0" y1="0" x2="${x2}" y2="${y2}" stroke="#8A939C" stroke-dasharray="${sw * 4} ${sw * 3}" stroke-width="${sw}"/></svg>`;
+}
+function svgRect(L, H) { const s = 300 / Math.max(L, H); return `<svg viewBox="-6 -6 ${L * s + 12} ${H * s + 12}"><rect x="0" y="0" width="${L * s}" height="${H * s}" fill="#FFF1E6" stroke="#E8772E" stroke-width="2"/><text x="${L * s / 2}" y="${H * s / 2}" text-anchor="middle" font-size="14" fill="#4A535C">${cm(L)} × ${cm(H)}</text></svg>`; }
+function svgTrap(top, bot, alto) { const s = 140 / Math.max(top, alto), off = (top - bot) / 2 * s; return `<svg viewBox="-6 -6 ${top * s + 12} ${alto * s + 30}"><path d="M0 0 L${top * s} 0 L${top * s - off} ${alto * s} L${off} ${alto * s} Z" fill="#FFF1E6" stroke="#E8772E" stroke-width="2"/><text x="${top * s / 2}" y="${alto * s + 20}" text-anchor="middle" font-size="12" fill="#4A535C">alto ${cm(alto)}</text></svg>`; }
+function curvaPescado(r1, r2, k = 1) { const L = 2 * Math.PI * r1, n = 96; let d = ''; for (let i = 0; i <= n; i++) { const t = i / n * 2 * Math.PI, y = r2 - Math.sqrt(r2 * r2 - Math.pow(r1 * Math.sin(t), 2)); d += (i ? 'L' : 'M') + (i / n * L * k).toFixed(5) + ' ' + (y * k).toFixed(5) + ' '; } return { d, L }; }
+function svgPescado(r1, r2, mm) {
+  const { d, L } = curvaPescado(r1, r2), hmax = r2 - Math.sqrt(r2 * r2 - r1 * r1), tira = hmax + Math.max(0.03, r1);
+  const sw = L / 300, size = mm ? `width="${(L * 1000).toFixed(1)}mm" height="${(tira * 1000).toFixed(1)}mm"` : '';
+  return `<svg ${size} viewBox="${-sw * 2} ${-sw * 2} ${L + sw * 4} ${tira + sw * 4}"><path d="${d} L${L} ${tira} L0 ${tira} Z" fill="#FFF1E6" stroke="#E8772E" stroke-width="${sw * (mm ? 0.4 : 2)}"/>${[...Array(13)].map((_, i) => `<line x1="${i / 12 * L}" y1="0" x2="${i / 12 * L}" y2="${tira}" stroke="#C9CED4" stroke-width="${sw * 0.6}"/>`).join('')}</svg>`;
+}
+ACT.imprPlant = el => { ui.plant = el.dataset.v; ir('plantilla'); };
+function vPlantilla() {
+  const h = HV(); let svg = '', txt = '';
+  if (ui.plant === 'cono') { const e = h.e / 1000, Dm = h.D - e, dm = h.d > 0 ? Math.max(0, h.d - e) : 0, dr = (Dm - dm) / 2, s = Math.hypot(h.h, dr), R = (Dm / 2) * s / dr; svg = svgSector(R, R - s, 360 * (Dm / 2) / R, true); txt = `Cono: diámetro mayor ${cm(h.D)}, menor ${cm(h.d)}, altura ${cm(h.h)}`; }
+  else { svg = svgPescado(h.d1 / 2, h.d2 / 2, true); txt = `Boca de pescado: caño de ${cm(h.d1)} contra caño de ${cm(h.d2)}. Enrollá la tira en el caño con la línea recta hacia atrás.`; }
+  setTimeout(() => window.print(), 500);
+  return `<div style="padding:12px"><div class="row noprint" style="margin-bottom:10px"><a class="bt" data-go="herramientas">← Volver</a><a class="bt pr" data-act="imprimir">Imprimir</a><span class="mut sm">Imprimí al 100 % (sin ajustar a la página) y medí la regla de 10 cm para comprobar.</span></div>
+<div class="sm" style="margin-bottom:6px">${esc(txt)}</div><svg width="100mm" height="6mm" viewBox="0 0 100 6"><rect x="0" y="0" width="100" height="6" fill="none" stroke="#000" stroke-width=".3"/><text x="50" y="4.5" font-size="3.5" text-anchor="middle">10 cm</text></svg><div style="margin-top:6px">${svg}</div></div>`;
+}
+
 /* ----- más (celular) ----- */
 function vMas() {
-  const it = yo.rol === 'taller' ? [['corte', '✂', 'Lista de corte']] : [['modelos', '✦', 'Modelos e ideas'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']].concat(can('usuarios') ? [['usuarios', '⚙', 'Usuarios y ajustes']] : []);
+  const it = yo.rol === 'taller' ? [['corte', '✂', 'Lista de corte'], ['herramientas', '📐', 'Ángulos y chapa']] : [['compra', '🛒', 'Lista de compra'], ['resultados', '📈', '¿Cuánto ganaste?'], ['herramientas', '📐', 'Ángulos y chapa'], ['modelos', '✦', 'Modelos e ideas'], ['corte', '✂', 'Lista de corte'], ['clientes', '☺', 'Clientes']].concat(can('usuarios') ? [['usuarios', '⚙', 'Usuarios y ajustes']] : []);
   return `<div class="hero"><div class="hi">${ROLES[yo.rol]}</div><div class="nm" style="margin:2px 0 0">${esc(yo.nombre)}</div></div><div class="lst">${it.map(([h, i, t]) => `<a class="it" data-go="${h}"><div class="ic">${i}</div><div class="tx"><b>${t}</b></div><span class="mut">›</span></a>`).join('')}
 <a class="it" data-act="salir"><div class="ic" style="background:#EEF0F2;color:#4A535C">⇄</div><div class="tx"><b>Cambiar de usuario</b></div><span class="mut">›</span></a></div><div class="mut sm" style="text-align:center;margin-top:16px">Versión ${VERSION}</div>`;
 }
 
-const VISTAS = { inicio: vInicio, presupuestos: vPresupuestos, nuevo: vNuevo, p: vEditor, precios: vPrecios, modelos: vModelos, corte: vCorte, clientes: vClientes, usuarios: vUsuarios, mas: vMas };
+const VISTAS = { inicio: vInicio, presupuestos: vPresupuestos, nuevo: vNuevo, p: vEditor, precios: vPrecios, modelos: vModelos, corte: vCorte, clientes: vClientes, usuarios: vUsuarios, mas: vMas, compra: vCompra, resultados: vResultados, herramientas: vHerramientas };
 
 /* ----- arranque ----- */
 (async () => {
   try { await DB.open(); st = await DB.get('estado'); } catch (e) { document.body.innerHTML = '<div style="padding:30px">Este navegador no deja guardar datos (¿modo privado?). Abrí la app en una ventana normal.</div>'; return; }
   st = st ? Object.assign(estadoVacio(), st, { empresa: Object.assign(estadoVacio().empresa, st.empresa) }) : estadoVacio();
   if (st.materiales.some(m => m.proveedor === 'Proveedor ejemplo')) { st.matBorrados = st.matBorrados || []; let n = 0; for (const m of materialesNuevos()) if (!mat(m.id) && !st.matBorrados.includes(m.id)) { st.materiales.push(m); n++; } if (n) save(); }
+  for (const m of st.materiales) { if (m.kgm === undefined && KGM[m.id]) m.kgm = KGM[m.id]; if (m.kg === undefined && KGH[m.id]) m.kg = KGH[m.id]; }
+  st.retazos = st.retazos || [];
   const id = sessionStorage.getItem('herreria-yo'); yo = st.usuarios.find(u => u.id === id) || null;
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
