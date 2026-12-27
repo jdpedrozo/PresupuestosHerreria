@@ -1,7 +1,7 @@
-/* Presupuestos Herrería · v0.5.0
+/* Presupuestos Herrería · v0.6.0
    Los datos quedan guardados en este dispositivo (IndexedDB) hasta que se conecte una base de datos. */
 'use strict';
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(+n || 0).toLocaleString('es-UY');
@@ -56,7 +56,7 @@ function materialesNuevos() {
   const un = (id, nombre, tipo, unidad) => ({ id, nombre, tipo, largo: 0, barra: 0, metro: 0, unidad, kg: KGH[id] || 0, proveedor: P, act: f });
   return [un('ch32', 'Chapa 3,2 mm (1,22 × 2,44 m)', 'hoja', 9800), un('chim', 'Caño de chimenea 4" × 1 m', 'unidad', 1200),
     un('refr', 'Ladrillo refractario', 'unidad', 180), un('manija', 'Manija para puerta de estufa', 'unidad', 250),
-    un('altatemp', 'Pintura alta temperatura', 'litro', 1400), un('regaton', 'Regatón', 'unidad', 25), un('placa', 'Placa base para poste', 'unidad', 180)];
+    un('altatemp', 'Pintura alta temperatura', 'litro', 1400), un('regaton', 'Regatón', 'unidad', 25), un('placa', 'Placa base para poste', 'unidad', 180), un('vidrio', 'Vidrio vitrocerámico para puerta de estufa', 'unidad', 2900), un('cordon', 'Cordón cerámico para puerta (2 m)', 'unidad', 450), un('mariposa', 'Regulador de tiro 4" (mariposa)', 'unidad', 650), un('chtrap', 'Chapa trapezoidal galvanizada (metro lineal, 1,10 m de ancho)', 'unidad', 520), un('autop', 'Tornillos autoperforantes (caja de 100)', 'unidad', 650)];
 }
 const TIPOS = { perfil: 'Perfil (barra)', hoja: 'Chapa (hoja)', unidad: 'Unidad', litro: 'Litro' };
 const ROLES = { dueno: 'Dueño', presupuesta: 'Presupuesta', taller: 'Taller' };
@@ -84,8 +84,13 @@ const PLANT = {
   estufa: { nombre: 'Estufa a leña de chapa', ic: '♨', def: { ancho: 0.5, prof: 0.45, alto: 0.7, pata: 'c3030' } },
   brasero: { nombre: 'Fogonero / brasero', ic: '◒', def: { lado: 0.8, alto: 0.35, pata: 'c3030' } },
   pergola: { nombre: 'Pérgola', ic: '⊓', def: { largo: 4, ancho: 3, alto: 2.4, postes: 2, sep: 0.4, poste: 'c6040', viga: 'c6040', correa: 't4020' } },
+  salamandra: { nombre: 'Salamandra a leña (doble cámara)', ic: '♨', def: { ancho: 0.5, prof: 0.45, alto: 0.75, pata: 'c3030' } },
+  parrilla: { nombre: 'Parrilla con brasero', ic: '♒', def: { largo: 1.0, ancho: 0.6, alto: 0.85, sep: 0.025, varilla: 'ang1', pata: 'c3030', brasero: 1 } },
+  escalera: { nombre: 'Escalera recta', ic: '⟋', def: { alto: 2.6, ancho: 0.9, zanca: 'c6040', baranda: 1, pasamanos: 'cr112', poste: 'c3030' } },
+  cochera: { nombre: 'Techo para auto (cochera)', ic: '⌂', def: { largo: 5, ancho: 3, alto: 2.4, caida: 0.2, postes: 2.5, sep: 1, poste: 'c6040', viga: 'c6040', correa: 't4020' } },
   libre: { nombre: 'Trabajo libre (medir a mano)', ic: '✎', def: {} }
 };
+function escalon(q) { const n = Math.max(2, Math.round(q.alto / 0.18)), ch = q.alto / n, hu = Math.min(0.30, Math.max(0.25, 0.63 - 2 * ch)), L = (n - 1) * hu; return { n, ch, hu, L, Z: Math.hypot(L, q.alto), ang: Math.round(Math.atan2(q.alto, L) * 180 / Math.PI) }; }
 function generar(pl, p) {
   const pz = [], un = [], E = 0.04;
   const P = (m, largo, cant, desc, ang = '90/90') => { if (cant > 0 && largo > 0) pz.push({ id: uid(), mat: m, largo: +largo.toFixed(3), cant, desc, ang }); };
@@ -150,15 +155,47 @@ function generar(pl, p) {
     P(p.poste, p.alto, pl2 * 2, 'postes'); P(p.viga, p.largo, 2, 'vigas'); P(p.correa, p.ancho + 0.2, Math.floor(p.largo / p.sep) + 1, 'correas');
     U('placa', pl2 * 2, '');
   }
+  else if (pl === 'salamandra') {
+    const A = p.ancho, B = p.prof, hc = p.alto - 0.15;
+    const area = 2 * A * hc + 2 * B * hc + 2 * A * B + A * B * 0.9 + (A * B * 0.5 + 2 * B * 0.12 + 2 * A * 0.12) * 0.6;
+    U('ch32', Math.ceil(area / (1.22 * 2.44) * 1.15), 'cuerpo, deflector y cajón cenicero');
+    P(p.pata, 0.15, 4, 'patas');
+    P('ang1', A * 0.62, 2, 'marco de la puerta (horizontal)', '45/45'); P('ang1', hc * 0.42, 2, 'marco de la puerta (vertical)', '45/45');
+    P('r12', B - 0.06, Math.floor((A - 0.08) / 0.03), 'barras de la grilla (cada 3 cm)'); P('ang1', A - 0.06, 2, 'apoyo de la grilla'); P('ang1', B - 0.04, 2, 'guías del cajón cenicero');
+    U('vidrio', 1, 'puerta'); U('cordon', 1, 'cierre de la puerta'); U('chim', 2, 'salida de humo 4"'); U('mariposa', 1, 'regulador de tiro');
+    U('bisa', 2, 'puerta'); U('manija', 2, 'puerta y cenicero'); U('refr', Math.ceil(A * B / (0.23 * 0.115)), 'piso del hogar'); U('altatemp', 1, '');
+  } else if (pl === 'parrilla') {
+    const L = p.largo, A = p.ancho, H = p.alto;
+    P(p.pata, H, 4, 'patas'); P(p.pata, L - 0.06, 2, 'travesaños bajos (largo)'); P(p.pata, A - 0.06, 2, 'travesaños bajos (ancho)');
+    P('ang1', L, 2, 'marco de la grilla (largo)', '45/45'); P('ang1', A, 2, 'marco de la grilla (ancho)', '45/45');
+    P(p.varilla, A - 0.04, Math.floor((L - 0.04) / p.sep), 'varillas en V de la grilla'); P('ang1', L, 1, 'canal para la grasa');
+    U('ch32', Math.ceil((L * A + 2 * (L + A) * 0.12) / (1.22 * 2.44) * 1.1), 'batea para las brasas');
+    U('chl', Math.ceil((L + 2 * A) * 0.35 / (1.22 * 2.44) * 1.1), 'paravientos atrás y a los costados');
+    if (p.brasero) { P('r12', 0.45, 4 * Math.floor(0.35 / 0.04), 'brasero: barras verticales'); P('r12', 0.35, 8, 'brasero: parrilla del piso'); P('ang1', 0.35, 8, 'brasero: marcos arriba y abajo', '45/45'); P(p.pata, 0.25, 4, 'brasero: patas'); }
+    U('manija', 1, ''); U('regaton', 4, ''); U('altatemp', 1, '');
+  } else if (pl === 'escalera') {
+    const e = escalon(p), npst = Math.max(2, Math.ceil(e.L / 1.0) + 1);
+    P(p.zanca, e.Z, 2, `zancas (pendiente ${e.ang}°)`, `${e.ang}/${90 - e.ang}`);
+    P('ang1', p.ancho - 0.12, 2 * (e.n - 1), 'escalones: travesaños'); P('ang1', e.hu, 2 * (e.n - 1), 'escalones: laterales', '45/45');
+    U('chl', Math.ceil((e.n - 1) * p.ancho * e.hu / (1.22 * 2.44) * 1.15), 'pisadas de los escalones');
+    if (p.baranda) { P(p.poste, 0.9, npst, 'postes de la baranda'); P(p.pasamanos, e.Z, 1, 'pasamanos', `${e.ang}/${90 - e.ang}`); P('c2020', e.Z, 1, 'baranda intermedia', `${e.ang}/${90 - e.ang}`); }
+    U('placa', 2, 'anclaje al piso'); U('grampa', 4, 'anclaje arriba');
+  } else if (pl === 'cochera') {
+    const np = Math.max(1, Math.ceil(p.largo / p.postes)) + 1, nc = Math.floor(p.ancho / p.sep) + 1, nh = Math.ceil((p.largo + 0.2) / 1.0);
+    P(p.poste, p.alto, np, 'postes del frente'); P(p.poste, p.alto - p.caida, np, 'postes de atrás');
+    P(p.viga, p.largo, 2, 'vigas a lo largo'); P(p.viga, Math.hypot(p.ancho, p.caida), np, 'vigas con caída (de frente a atrás)');
+    P(p.correa, p.largo + 0.2, nc, 'correas');
+    U('chtrap', +(nh * (p.ancho + 0.3)).toFixed(1), `${nh} chapas de ${fm2(p.ancho + 0.3)} m`); U('autop', Math.max(1, Math.ceil(p.largo * p.ancho * 6 / 100)), ''); U('placa', np * 2, '');
+  }
   if (chapaArea > 0) U(p.relleno === 'perforada' ? 'chp' : 'chl', Math.ceil(chapaArea / (1.22 * 2.44) * 1.1), 'relleno');
   // terminación y consumibles estimados
   const metros = pz.reduce((a, x) => a + x.largo * x.cant, 0), piezas = pz.reduce((a, x) => a + x.cant, 0);
   const sup = metros * 0.1 + chapaArea * 2;
   const litros = Math.max(1, Math.ceil(sup * 2 / 10));
-  const fuego = pl === 'estufa' || pl === 'brasero';
+  const fuego = ['estufa', 'brasero', 'salamandra', 'parrilla'].includes(pl);
   if (metros > 0 && !fuego) { U('antiox', litros, 'estimado'); U('esmalte', litros, 'estimado'); }
   if (metros > 0) { U('electr', Math.max(1, Math.ceil(metros / 80)), ''); U('disco', Math.max(1, Math.ceil(piezas / 15)), ''); }
-  const horas = Math.max(2, Math.ceil(piezas * 0.25 + metros * 0.05 + chapaArea * 0.5 + (pl === 'estufa' ? 8 : pl === 'brasero' ? 3 : 0)));
+  const horas = Math.max(2, Math.ceil(piezas * 0.25 + metros * 0.05 + chapaArea * 0.5 + ({ estufa: 8, brasero: 3, salamandra: 10, parrilla: 6, escalera: 6, cochera: 4 }[pl] || 0)));
   // si un material de la plantilla no existe en la lista, se deja igual y se marca como faltante
   return { pz, un, horas };
 }
@@ -272,6 +309,10 @@ const MODELOS = [
   ['estufa', 'estufa', 'Estufa a leña de chapa', 'Chapa 3,2 mm y ladrillo refractario', 'Estufas y fuego'],
   ['brasero', 'brasero', 'Fogonero para el patio', 'Chapa gruesa y pintura alta temperatura', 'Estufas y fuego'],
   ['pergola', 'pergola', 'Pérgola de hierro', 'Postes, vigas y correas', 'Exterior'],
+  ['salamandra', 'salamandra', 'Salamandra doble cámara', 'Chapa 3,2 mm, deflector, grilla, cenicero y vidrio', 'Estufas y fuego'],
+  ['parrilla', 'parrilla', 'Parrilla con brasero', 'Grilla en V, batea, paravientos y brasero', 'Estufas y fuego'],
+  ['escalera', 'escalera', 'Escalera recta con baranda', 'Zancas, escalones de chapa y pasamanos', 'Exterior'],
+  ['cochera', 'cochera', 'Techo para auto', 'Postes, vigas, correas y chapa trapezoidal', 'Exterior'],
   ['baranda', 'baranda', 'Baranda de balcón', 'Pasamanos y barrotes', 'Exterior']
 ].map(m => m.length === 5 ? m : [...m, 'Portones y rejas']);
 const IDEAS = [
@@ -317,6 +358,7 @@ function render() {
   if (ruta[0] === 'print') { root.innerHTML = vImprimir(ruta[1]); return; }
   if (ruta[0] === 'recibo') { root.innerHTML = vRecibo(ruta[1], ruta[2]); return; }
   if (ruta[0] === 'plantilla') { root.innerHTML = vPlantilla(); return; }
+  if (ruta[0] === 'hojaplano') { root.innerHTML = vHojaPlano(ruta[1]); return; }
   if (yo.rol === 'taller' && !['inicio', 'corte', 'mas', 'herramientas'].includes(ruta[0])) ruta = ['corte'];
   const v = VISTAS[ruta[0]] || VISTAS.inicio;
   const m = menu();
@@ -399,7 +441,7 @@ function tablaPres(lista) {
   }).join('')}</table></div>`;
 }
 const ICONO = Object.fromEntries(Object.entries(PLANT).map(([k, v]) => [k, v.ic]));
-const dibDe = p => ['baranda', 'mesa', 'estanteria', 'estufa', 'brasero', 'pergola'].includes(p.plantilla) ? p.plantilla : (p.params?.relleno || 'barrotes');
+const dibDe = p => ({ salamandra: 'estufa', parrilla: 'brasero', escalera: 'baranda', cochera: 'pergola' })[p.plantilla] || (['baranda', 'mesa', 'estanteria', 'estufa', 'brasero', 'pergola'].includes(p.plantilla) ? p.plantilla : (p.params?.relleno || 'barrotes'));
 function listaPres(lista) {
   if (!lista.length) return '<div class="cd mut">Todavía no hay presupuestos. Tocá ＋ para armar el primero.</div>';
   return `<div class="lst">${lista.map(p => {
@@ -419,6 +461,10 @@ function titulo(p) {
   if (p.plantilla === 'estufa') return `Estufa a leña ${fm2(q.ancho)} × ${fm2(q.alto)} m`;
   if (p.plantilla === 'brasero') return `Fogonero ${fm2(q.lado)} m`;
   if (p.plantilla === 'pergola') return `Pérgola ${fm2(q.largo)} × ${fm2(q.ancho)} m`;
+  if (p.plantilla === 'salamandra') return `Salamandra a leña ${fm2(q.ancho)} × ${fm2(q.alto)} m`;
+  if (p.plantilla === 'parrilla') return `Parrilla ${fm2(q.largo)} × ${fm2(q.ancho)} m`;
+  if (p.plantilla === 'escalera') return `Escalera de ${escalon(q).n - 1} escalones (${fm2(q.alto)} m)`;
+  if (p.plantilla === 'cochera') return `Techo para auto ${fm2(q.largo)} × ${fm2(q.ancho)} m`;
   return `${t.nombre.replace(' (2 hojas)', '')} ${fm2(q.ancho)} × ${fm2(q.alto)} m`;
 }
 
@@ -485,12 +531,12 @@ function edDatos(p) {
   };
   const rel = q.relleno;
   const campos = [campo('ancho', 'Ancho total (m)'), campo('largo', 'Largo (m)'), campo('alto', 'Alto (m)'), campo('hojas', 'Cantidad de hojas'), campo('cantidad', 'Cantidad de rejas iguales'), campo('relleno', 'Relleno', 'rel'),
-    campo('sep', pl === 'pergola' ? 'Separación entre correas (m)' : pl === 'baranda' ? 'Separación entre barrotes (m)' : (rel === 'tablillas' ? 'Separación entre tablillas (m)' : 'Separación entre barrotes (m)')),
+    campo('sep', pl === 'parrilla' ? 'Separación entre varillas (m)' : pl === 'cochera' ? 'Separación entre correas (m)' : pl === 'pergola' ? 'Separación entre correas (m)' : pl === 'baranda' ? 'Separación entre barrotes (m)' : (rel === 'tablillas' ? 'Separación entre tablillas (m)' : 'Separación entre barrotes (m)')),
     campo('postes', 'Distancia entre postes (m)'), campo('marco', 'Perfil del marco', 'perfil'), campo('union', 'Esquinas del marco', 'union'),
     ['barrotes', 'lanza', 'mixto', undefined].includes(rel) ? campo('barrote', 'Perfil de barrotes', 'perfil') : '', rel === 'tablillas' ? campo('tablilla', 'Perfil de tablillas', 'perfil') : '',
     campo('travesano', pl === 'mesa' ? 'Travesaño bajo' : 'Travesaño en el medio', 'sn'), campo('riel', 'Perfil del riel', 'perfil'), campo('pasamanos', 'Pasamanos', 'perfil'), campo('poste', 'Postes', 'perfil'), campo('inferior', pl === 'mesa' ? 'Travesaño bajo' : 'Caño inferior', 'perfil'),
     campo('prof', 'Profundidad (m)'), campo('lado', 'Lado (m)'), campo('estantes', 'Cantidad de estantes'), campo('pata', 'Perfil de patas', 'perfil'),
-    campo('montante', 'Montantes', 'perfil'), campo('estante', 'Perfil de estantes', 'perfil'), campo('viga', 'Vigas', 'perfil'), campo('correa', 'Correas', 'perfil')].join('');
+    campo('montante', 'Montantes', 'perfil'), campo('estante', 'Perfil de estantes', 'perfil'), campo('viga', 'Vigas', 'perfil'), campo('correa', 'Correas', 'perfil'), campo('caida', 'Caída del techo hacia atrás (m)'), campo('varilla', 'Varillas de la grilla', 'perfil'), campo('brasero', 'Brasero al costado', 'sn'), campo('zanca', 'Zancas', 'perfil'), campo('baranda', 'Baranda de un lado', 'sn')].join('') + (pl === 'escalera' ? (e => `<div class="note" style="grid-column:1/-1">Sale con ${e.n} alturas de ${fm2(e.ch * 100)} cm y pisadas de ${Math.round(e.hu * 100)} cm, ${fm2(e.L)} m de largo en planta y ${e.ang}° de pendiente.</div>`)(escalon(q)) : '');
   return `<div class="g side"><div>
 <div class="cd"><h3>Cliente y obra</h3><div class="g g2"><div><label class="f">Cliente</label><select data-in="pcli"><option value="">— Elegir —</option>${st.clientes.map(c => `<option value="${c.id}" ${c.id === p.cliente ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}<option value="__nuevo">＋ Cliente nuevo…</option></select></div>
 <div><label class="f">Obra o dirección</label><input type="text" value="${esc(p.obra)}" data-in="pcampo" data-k="obra"></div></div>
@@ -632,7 +678,7 @@ function edMateriales(p) {
 <td class="w">${ed ? `<input type="text" value="${esc(x.desc)}" data-in="pz" data-id="${x.id}" data-k="desc">` : esc(x.desc)}${x.origen === 'plano' ? '<span class="pl bl" style="margin-top:3px">del plano</span>' : ''}</td>
 <td class="n" data-l="Largo (m)">${ed ? `<input class="nm" type="text" inputmode="decimal" value="${fm2(x.largo)}" data-in="pz" data-id="${x.id}" data-k="largo">` : fm2(x.largo)}</td>
 <td class="n" data-l="Cantidad">${ed ? `<input class="nm" style="max-width:70px" type="number" min="0" value="${x.cant}" data-in="pz" data-id="${x.id}" data-k="cant">` : x.cant}</td>
-<td data-l="Ángulo de corte">${ed ? `<select data-in="pz" data-id="${x.id}" data-k="ang">${ANGS.map(g => `<option value="${g.replace(',', '.')}" ${(x.ang || '90/90') === g.replace(',', '.') ? 'selected' : ''}>${g}°</option>`).join('')}</select>` : angTxt(x.ang)}</td>
+<td data-l="Ángulo de corte">${ed ? `<select data-in="pz" data-id="${x.id}" data-k="ang">${(a => a.includes(x.ang || '90/90') ? a : a.concat(x.ang))(ANGS.map(g => g.replace(',', '.'))).map(g => `<option value="${g}" ${(x.ang || '90/90') === g ? 'selected' : ''}>${g.replace(/\./g, ',')}°</option>`).join('')}</select>` : angTxt(x.ang)}</td>
 <td class="x">${ed ? `<a class="bt sm rd" data-act="quitarPz" data-id="${x.id}">✕</a>` : ''}</td></tr>`;
   const precioIn = (m, k, v) => ed ? `<input class="nm" type="text" inputmode="numeric" value="${fmt(v)}" data-in="precio" data-id="${m.id}" data-k="${k}">` : fmt(v);
   return `<div class="g side"><div>
@@ -701,6 +747,10 @@ function descTrabajo(p) {
   if (p.plantilla === 'estanteria') return `${q.estantes} estantes, montantes ${n(q.montante)}, ${fm2(q.prof)} m de profundidad. Las tablas van aparte. Antióxido y esmalte.`;
   if (p.plantilla === 'estufa') return `Cuerpo de chapa 3,2 mm, puerta con marco, piso y laterales con ladrillo refractario, salida de humo y pintura de alta temperatura.`;
   if (p.plantilla === 'brasero') return `Fogonero de chapa 3,2 mm con borde de ángulo y patas. Pintura de alta temperatura.`;
+  if (p.plantilla === 'salamandra') return `Doble cámara en chapa 3,2 mm con deflector de humo, grilla de hierro redondo, cajón cenicero, puerta con vidrio vitrocerámico y cordón cerámico, regulador de tiro y salida de 4". Piso de ladrillo refractario. Pintura de alta temperatura.`;
+  if (p.plantilla === 'parrilla') return `Grilla en V con ${n(q.varilla)} cada ${Math.round(q.sep * 1000) / 10} cm y canal para la grasa, batea de chapa 3,2 mm, paravientos atrás y a los costados${q.brasero ? ', brasero lateral de hierro redondo' : ''}. Pintura de alta temperatura.`;
+  if (p.plantilla === 'escalera') { const e = escalon(q); return `${e.n} alturas de ${fm2(e.ch * 100).replace(/,00$/, '')} cm y pisadas de ${Math.round(e.hu * 100)} cm (regla: 2 alturas + 1 pisada = 63 cm), zancas ${n(q.zanca)} a ${e.ang}°, escalones de chapa${q.baranda ? ', baranda con pasamanos ' + n(q.pasamanos) : ''}. Antióxido y esmalte.`; }
+  if (p.plantilla === 'cochera') return `Postes ${n(q.poste)} cada ${fm2(q.postes)} m, vigas ${n(q.viga)}, correas ${n(q.correa)} cada ${fm2(q.sep)} m y chapa trapezoidal galvanizada con ${Math.round(q.caida * 100)} cm de caída hacia atrás. Antióxido y esmalte.`;
   if (p.plantilla === 'pergola') return `Postes ${n(q.poste)} cada ${fm2(q.postes)} m, vigas ${n(q.viga)} y correas ${n(q.correa)} cada ${Math.round(q.sep * 100)} cm. Antióxido y esmalte.`;
   if (p.plantilla === 'baranda') return `Pasamanos ${n(q.pasamanos)}, postes ${n(q.poste)} cada ${fm2(q.postes)} m y barrotes ${n(q.barrote)} cada ${Math.round(q.sep * 100)} cm. Antióxido y esmalte.`;
   const r = q.relleno, rt = { barrotes: `barrotes ${n(q.barrote)} cada ${Math.round(q.sep * 100)} cm`, lanza: `barrotes ${n(q.barrote)} con punta de lanza cada ${Math.round(q.sep * 100)} cm`, tablillas: `tablillas ${n(q.tablilla)} cada ${Math.round(q.sep * 100)} cm`, chapa: 'chapa lisa', perforada: 'chapa perforada', mixto: `chapa abajo y barrotes ${n(q.barrote)} arriba` }[r] || '';
@@ -747,7 +797,7 @@ function vImprimir(id) {
 ACT.imprimir = () => window.print();
 
 /* ----- lista de corte ----- */
-function edCortes(p) { return listaCorte(p); }
+function edCortes(p) { return (cajas(p).length ? `<div class="row" style="margin-bottom:10px"><a class="bt" data-go="hojaplano/${p.id}">📐 Hoja de plano para el taller</a></div>` : '') + listaCorte(p); }
 function listaCorte(p) {
   const c = calcular(p);
   if (!c.perfiles.length) return '<div class="cd mut">Este presupuesto no tiene perfiles para cortar.</div>';
@@ -821,6 +871,11 @@ IN.excel = async el => {
 };
 
 /* ----- modelos sugeridos ----- */
+function miniatura(plt, rel) {
+  const params = JSON.parse(JSON.stringify(PLANT[plt]?.def || {})); if (rel && params.relleno !== undefined) params.relleno = rel;
+  const s = PLANT[plt] && plt !== 'libre' ? vistaPlano({ id: 'mini', plantilla: plt, params }, { ...VISTAS3D.inicio, z: 1, persona: false }, 300, 190, { pdf: true, fit: true }) : '';
+  return s || dibujo(rel);
+}
 function vModelos() {
   const q = ui.mq ?? 'portón corredizo moderno', cat = ui.mcat || 'Ideas y novedades';
   const mis = st.presupuestos.filter(p => p.estado === 'aceptado' && p.plantilla !== 'libre');
@@ -829,7 +884,7 @@ function vModelos() {
 ${cat === 'Ideas y novedades' ? `<div class="note">Ideas que se están viendo en la web (diciembre 2026). Tocá «Ver en la web» para ver fotos, o «Armar presupuesto» para empezar con la plantilla que más se parece. Las novedades se agregan en cada versión nueva de la app.</div>
 <div class="g g3">${IDEAS.map(([t, d, plt, rel], i) => `<div class="cd modelo" style="margin:0">${dibujo(rel || (['corredizo', 'batiente', 'reja'].includes(plt) ? 'barrotes' : plt))}<div style="font-weight:700;margin:10px 0 2px">${t}</div><div class="mut sm">${d}</div>
 <div class="row" style="margin-top:10px">${can('presupuestar') ? `<a class="bt pr sp" data-act="usarIdea" data-i="${i}">Armar presupuesto</a>` : ''}<a class="bt" data-act="webIdea" data-i="${i}">Ver en la web ↗</a></div></div>`).join('')}</div>`
-  : `<div class="g g3">${MODELOS.map((m, i) => [m, i]).filter(([m]) => m[4] === cat).map(([[plt, rel, t, d], i]) => `<div class="cd modelo" style="margin:0">${dibujo(rel)}<div style="font-weight:700;margin:10px 0 2px">${t}</div><div class="mut sm">${d}</div>
+  : `<div class="g g3">${MODELOS.map((m, i) => [m, i]).filter(([m]) => m[4] === cat).map(([[plt, rel, t, d], i]) => `<div class="cd modelo" style="margin:0">${miniatura(plt, rel)}<div style="font-weight:700;margin:10px 0 2px">${t}</div><div class="mut sm">${d}</div>
 ${can('presupuestar') ? `<a class="bt pr" style="width:100%;margin-top:10px" data-act="usarModelo" data-i="${i}">Usar como base</a>` : ''}</div>`).join('')}</div>`}
 <h3 style="margin:18px 0 10px">¿Buscás otra cosa?</h3>
 <div class="cd"><div class="row"><input type="text" id="mq" value="${esc(q)}" data-enter="buscarWeb" style="flex:1;min-width:200px"><a class="bt dk" data-act="buscarWeb">Buscar en la web ↗</a></div>
@@ -968,6 +1023,42 @@ function cajas(p) {
     for (let i = 0; i < np; i++) for (const y of [0, q.ancho - ps]) bx(i * (q.largo - ps) / (np - 1), y, 0, ps, ps, q.alto);
     bx(0, 0, q.alto, q.largo, vh, vw); bx(0, q.ancho - vh, q.alto, q.largo, vh, vw);
     const n = Math.floor(q.largo / q.sep) + 1; for (let i = 0; i < n; i++) bx(i * (q.largo - ch) / Math.max(1, n - 1), -0.1, q.alto + vw, ch, q.ancho + 0.2, cw);
+  } else if (pl === 'salamandra') {
+    const pt = medida(q.pata)[0], z = 0.15, A = q.ancho, D = q.prof, hc = q.alto - z;
+    for (const [x, y] of [[0.02, 0.02], [A - pt - 0.02, 0.02], [0.02, D - pt - 0.02], [A - pt - 0.02, D - pt - 0.02]]) bx(x, y, 0, pt, pt, z);
+    bx(0, 0, z, A, D, hc, 'chapa');
+    const dx = A * 0.19, dw = A * 0.62, dz = z + hc * 0.36, dh = hc * 0.42;
+    bx(dx, -0.012, dz, dw, 0.012, 0.025); bx(dx, -0.012, dz + dh - 0.025, dw, 0.012, 0.025); bx(dx, -0.012, dz, 0.025, 0.012, dh); bx(dx + dw - 0.025, -0.012, dz, 0.025, 0.012, dh);
+    bx(dx + 0.03, -0.008, dz + 0.03, dw - 0.06, 0.006, dh - 0.06, 'fuego'); bx(dx + dw + 0.01, -0.03, dz + dh / 2 - 0.04, 0.02, 0.025, 0.08);
+    bx(A * 0.25, -0.01, z + 0.04, A * 0.5, 0.01, hc * 0.16); bx(A / 2 - 0.04, -0.03, z + 0.07, 0.08, 0.02, 0.02);
+    bx(A / 2 - 0.05, D - 0.16, q.alto, 0.1, 0.1, 0.9, 'chim'); bx(A / 2 - 0.06, D - 0.17, q.alto + 0.25, 0.12, 0.12, 0.02);
+  } else if (pl === 'parrilla') {
+    const pt = medida(q.pata)[0], v = medida(q.varilla)[0], L = q.largo, A = q.ancho, H = q.alto;
+    for (const [x, y] of [[0, 0], [L - pt, 0], [0, A - pt], [L - pt, A - pt]]) bx(x, y, 0, pt, pt, H);
+    bx(pt, 0, 0.18, L - 2 * pt, pt, pt); bx(pt, A - pt, 0.18, L - 2 * pt, pt, pt);
+    bx(0, 0, H, L, 0.025, 0.025); bx(0, A - 0.025, H, L, 0.025, 0.025); bx(0, 0, H, 0.025, A, 0.025); bx(L - 0.025, 0, H, 0.025, A, 0.025);
+    const n = Math.floor((L - 0.04) / q.sep); for (let i = 1; i < n; i++) bx(i * L / n - v / 2, 0.02, H + 0.005, v, A - 0.04, v * 0.7);
+    bx(0.01, 0.01, H - 0.28, L - 0.02, A - 0.02, 0.02, 'chapa');
+    bx(0, A, H, L, 0.003, 0.35, 'chapa'); bx(-0.003, 0, H, 0.003, A, 0.35, 'chapa'); bx(L, 0, H, 0.003, A, 0.35, 'chapa');
+    if (q.brasero) { const x0 = L + 0.1, y0 = A / 2 - 0.175, s = 0.35, z0 = 0.25;
+      for (const [x, y] of [[x0, y0], [x0 + s - pt, y0], [x0, y0 + s - pt], [x0 + s - pt, y0 + s - pt]]) bx(x, y, 0, pt, pt, z0);
+      bx(x0, y0, z0, s, s, 0.02); bx(x0, y0, z0 + 0.45, s, 0.02, 0.02); bx(x0, y0 + s - 0.02, z0 + 0.45, s, 0.02, 0.02); bx(x0, y0, z0 + 0.45, 0.02, s, 0.02); bx(x0 + s - 0.02, y0, z0 + 0.45, 0.02, s, 0.02);
+      for (let i = 0; i < 8; i++) { const t = (i + 0.5) / 8 * s; bx(x0 + t, y0, z0, 0.012, 0.012, 0.45); bx(x0 + t, y0 + s - 0.012, z0, 0.012, 0.012, 0.45); bx(x0, y0 + t, z0, 0.012, 0.012, 0.45); bx(x0 + s - 0.012, y0 + t, z0, 0.012, 0.012, 0.45); }
+      bx(x0 + 0.05, y0 + 0.05, z0 + 0.03, s - 0.1, s - 0.1, 0.03, 'fuego'); }
+  } else if (pl === 'escalera') {
+    const e = escalon(q), [zw, zh] = medida(q.zanca), W = q.ancho;
+    for (let i = 0; i < e.n; i++) for (const y of [0, W - zh]) bx(i * e.hu, y, Math.max(0, i * e.ch - 0.1), e.hu + 0.001, zh, Math.min(0.1 + e.ch, (i + 1) * e.ch) + 0.02);
+    for (let i = 1; i < e.n; i++) bx((i - 1) * e.hu, zh, i * e.ch, e.hu, W - 2 * zh, 0.03, 'chapa');
+    if (q.baranda) { const ps = medida(q.poste)[0], pd = medida(q.pasamanos)[0], np = Math.max(2, Math.ceil(e.L / 1.0) + 1);
+      for (let k = 0; k < np; k++) { const x = k * (e.L - ps) / (np - 1), z = x / e.L * q.alto; bx(x, -ps, z, ps, ps, 0.9); }
+      const m = 12; for (let k = 0; k < m; k++) { const x = k * e.L / m, z = x / e.L * q.alto; bx(x, -ps - (pd - ps) / 2, z + 0.9, e.L / m + 0.002, pd, pd); bx(x, -ps + 0.005, z + 0.45, e.L / m + 0.002, 0.02, 0.02); } }
+  } else if (pl === 'cochera') {
+    const ps = medida(q.poste)[0], [vw, vh] = medida(q.viga), [cw, ch] = medida(q.correa), np = Math.max(1, Math.ceil(q.largo / q.postes)) + 1, Hb = q.alto - q.caida;
+    for (let i = 0; i < np; i++) { const x = i * (q.largo - ps) / (np - 1); bx(x, 0, 0, ps, ps, q.alto); bx(x, q.ancho - ps, 0, ps, ps, Hb);
+      const m = 8; for (let k = 0; k < m; k++) bx(x, k * q.ancho / m, q.alto - (k + 0.5) / m * q.caida, ps, q.ancho / m + 0.002, vw); }
+    bx(0, 0, q.alto, q.largo, vh, vw); bx(0, q.ancho - vh, Hb, q.largo, vh, vw);
+    const nc = Math.floor(q.ancho / q.sep) + 1; for (let k = 0; k < nc; k++) { const y = k * (q.ancho - ch) / Math.max(1, nc - 1); bx(-0.1, y, q.alto - y / q.ancho * q.caida + vw, q.largo + 0.2, ch, cw); }
+    const m = 10; for (let k = 0; k < m; k++) { const y = -0.15 + k * (q.ancho + 0.3) / m; bx(-0.1, y, q.alto - Math.max(0, y) / q.ancho * q.caida + vw + cw, q.largo + 0.2, (q.ancho + 0.3) / m + 0.002, 0.008, 'chapa'); }
   }
   return B;
 }
@@ -1018,10 +1109,19 @@ function vistaPlano(p, v, W = 340, H = 280, o = {}) {
   for (const [x, y, z, sx, sy, sz, c] of B) { if (c === 'gris') continue; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + sx); y1 = Math.max(y1, y + sy); z1 = Math.max(z1, z + sz); }
   const DX = x1 - x0, DY = y1 - y0, DZ = z1, M = Math.max(DX, DY, DZ, 0.3);
   const paso = M > 3 ? 0.5 : M > 1.2 ? 0.25 : 0.1;
-  const gx0 = x0, gx1 = x0 + Math.ceil(DX * 1.08 / paso) * paso, gy0 = y0, gy1 = y0 + Math.ceil(Math.max(DY, M * 0.35) * 1.15 / paso) * paso;
+  // persona de referencia, 1,70 m, parada al costado del trabajo
+  const per = v.persona !== false, PB = [];
+  if (per) {
+    const px = x1 + M * 0.1 + 0.5, py = y0 + DY / 2 - 0.11, f = (x, y, z, sx, sy, sz) => PB.push([px + x, py + y, z, sx, sy, sz, 'persona']);
+    f(0.04, 0.03, 0, 0.13, 0.16, 0.82); f(0.23, 0.03, 0, 0.13, 0.16, 0.82); f(0, 0, 0.82, 0.4, 0.22, 0.6); f(-0.1, 0.05, 0.8, 0.09, 0.12, 0.6); f(0.41, 0.05, 0.8, 0.09, 0.12, 0.6); f(0.15, 0.06, 1.42, 0.1, 0.1, 0.05); f(0.09, 0.01, 1.47, 0.22, 0.2, 0.23);
+  }
+  const xr = per ? x1 + M * 0.1 + 1.1 : x1, HZ = Math.max(DZ, per ? 1.7 : 0);
+  const gx0 = x0, gx1 = x0 + Math.ceil((xr - x0) * 1.06 / paso) * paso, gy0 = y0, gy1 = y0 + Math.ceil(Math.max(DY, M * 0.35) * 1.15 / paso) * paso;
   // tamaño fijo al girar: esfera que envuelve todo
-  const cx = (gx0 + gx1) / 2, cy = (gy0 + gy1) / 2, cz = DZ / 2, rad = Math.hypot(gx1 - gx0 + M * 0.3, gy1 - gy0 + M * 0.3, DZ + M * 0.3) / 2;
-  const k = Math.min(W, H) / (2 * rad) * (v.z || 1), c2 = pr(cx, cy, cz), ox = W / 2 + (v.px || 0) - c2[0] * k, oy = H / 2 + (v.py || 0) + (o.pdf ? 0 : 8) - c2[1] * k;
+  const cx = (gx0 + gx1) / 2, cy = (gy0 + gy1) / 2, cz = HZ / 2, rad = Math.hypot(gx1 - gx0 + M * 0.3, gy1 - gy0 + M * 0.3, HZ + M * 0.3) / 2;
+  let k = Math.min(W, H) / (2 * rad) * (v.z || 1); const c2 = pr(cx, cy, cz); let ox = W / 2 + (v.px || 0) - c2[0] * k; let oy = H / 2 + (v.py || 0) + (o.pdf ? 0 : 8) - c2[1] * k;
+  if (o.fit) { let a1 = 1e9, a2 = -1e9, b1 = 1e9, b2 = -1e9; for (const [x, y, z, sx, sy, sz] of B.concat(PB)) for (const q of [[x, y, z], [x + sx, y + sy, z + sz], [x + sx, y, z], [x, y + sy, z + sz], [x, y + sy, z], [x + sx, y, z + sz], [x, y, z + sz], [x + sx, y + sy, z]]) { const r = pr(...q); a1 = Math.min(a1, r[0]); a2 = Math.max(a2, r[0]); b1 = Math.min(b1, r[1]); b2 = Math.max(b2, r[1]); }
+    k = Math.min((W - (per ? 150 : 90)) / (a2 - a1 || 1), (H - 70) / (b2 - b1 || 1)); ox = W / 2 - (a1 + a2) / 2 * k - (per ? 30 : 0); oy = H / 2 - (b1 + b2) / 2 * k; }
   const P = q => (q[0] * k + ox).toFixed(1) + ',' + (q[1] * k + oy).toFixed(1), Pq = (x, y, z) => P(pr(x, y, z));
   const len = (A, Bp) => { const u = pr(...A), w = pr(...Bp); return Math.hypot(u[0] - w[0], u[1] - w[1]) * k; };
   const AX = ['#FF8A7A', '#7CF0A8', '#8CC8FF'];
@@ -1040,16 +1140,17 @@ function vistaPlano(p, v, W = 340, H = 280, o = {}) {
   });
   // modelo en líneas
   const caras = [];
-  for (const [x, y, z, sx, sy, sz] of B) {
+  for (const [x, y, z, sx, sy, sz, cc] of B.concat(PB)) {
     const vt = [[x, y, z], [x + sx, y, z], [x + sx, y + sy, z], [x, y + sy, z], [x, y, z + sz], [x + sx, y, z + sz], [x + sx, y + sy, z + sz], [x, y + sy, z + sz]].map(q => pr(...q));
     for (const [ix, n] of [[[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[1, 2, 6, 5], [1, 0, 0]], [[3, 0, 4, 7], [-1, 0, 0]], [[4, 5, 6, 7], [0, 0, 1]], [[3, 2, 1, 0], [0, 0, -1]]]) {
       const nr = [n[0] * ca - n[1] * sa, n[0] * sa + n[1] * ca, n[2]];
       if (nr[0] * dv[0] + nr[1] * dv[1] + nr[2] * dv[2] >= -1e-6) continue;
-      const pts = ix.map(i => vt[i]); caras.push([pts.reduce((t, q) => t + q[2], 0) / 4, pts]);
+      const pts = ix.map(i => vt[i]); caras.push([pts.reduce((t, q) => t + q[2], 0) / 4, pts, cc === 'persona']);
     }
   }
   caras.sort((u, w) => w[0] - u[0]);
-  s += caras.map(([, pts]) => `<polygon points="${pts.map(P).join(' ')}" fill="rgba(255,255,255,.07)" stroke="#fff" stroke-width=".6" stroke-linejoin="round"/>`).join('');
+  s += caras.map(([, pts, h]) => `<polygon points="${pts.map(P).join(' ')}" fill="${h ? 'rgba(255,200,87,.16)' : 'rgba(255,255,255,.07)'}" stroke="${h ? '#FFC857' : '#fff'}" stroke-width=".6" stroke-linejoin="round"/>`).join('');
+  if (per) { const q = pr(PB[4][0] + 0.12, PB[6][1] + 0.1, 1.62); s += `<text x="${(q[0] * k + ox + 4).toFixed(1)}" y="${(q[1] * k + oy).toFixed(1)}" fill="#FFC857" font-size="10" font-weight="700" text-anchor="start" dominant-baseline="middle" paint-order="stroke" stroke="#123A66" stroke-width="3">Persona 1,70 m</text>`; }
   // cotas
   const m = v2 => fm2(v2).replace(/,00$/, '') + ' m', off = M * 0.12;
   const cota = (A, Bp, d, txt) => {
@@ -1093,6 +1194,10 @@ ACT.vz = el => {
   const v = vistaDe(p); if (el.dataset.v === 'ajustar') { v.z = 1; v.px = 0; v.py = 0; } else v.z = Math.max(0.4, Math.min(6, (v.z || 1) * (+el.dataset.v)));
   guardarVista(p, v); redibujar3d(box);
 };
+ACT.vper = el => {
+  const box = el.closest('.modelo')?.querySelector('.v3d'); const p = st.presupuestos.find(x => x.id === box?.dataset.pid); if (!p) return;
+  const v = vistaDe(p); v.persona = v.persona === false; guardarVista(p, v); redibujar3d(box); el.classList.toggle('on', v.persona !== false);
+};
 function initVista3d() {
   document.querySelectorAll('.v3d').forEach(box => {
     const p = st.presupuestos.find(x => x.id === box.dataset.pid); if (!p) return;
@@ -1121,13 +1226,26 @@ function initVista3d() {
   });
 }
 
+function vHojaPlano(pid) {
+  const p = st.presupuestos.find(x => x.id === pid); if (!p) return '<div class="cd">No encontré ese presupuesto.</div>';
+  const v = vistaDe(p), vw = k => vistaPlano(p, { ...v, ...VISTAS3D[k], z: 1, px: 0, py: 0 }, 330, 230, { pdf: true, fit: true });
+  const pz = (p.piezas || []).filter(x => x.cant > 0), un = (p.unidades || []).filter(x => x.cant > 0);
+  return `<div class="noprint row" style="padding:12px"><a class="bt" data-go="p/${p.id}/datos">← Volver</a><a class="bt pr" data-act="imprimir">Imprimir o guardar PDF</a></div>
+<div class="doc hojap"><div class="row" style="align-items:flex-start;border-bottom:3px solid #E8772E;padding-bottom:8px;margin-bottom:10px"><div class="sp"><b style="font-size:18px">${esc(st.empresa.nombre || 'Herrería')}</b><div class="mut sm">Plano de taller · medidas en metros</div></div><div style="text-align:right"><b>N.º ${String(p.num).padStart(4, '0')}</b><div class="mut sm">${fecha(hoy())}</div></div></div>
+<div style="font-weight:700;font-size:16px">${esc(titulo(p))}</div><div class="mut sm" style="margin-bottom:10px">${esc(cli(p.cliente)?.nombre || '')}${p.obra ? ' · ' + esc(p.obra) : ''}</div>
+<div class="g g2" style="gap:10px">${[['frente', 'Vista frontal'], ['derecha', 'Vista lateral'], ['arriba', 'Vista superior'], ['so', 'Isométrica']].map(([k, t]) => `<div><div class="sm" style="font-weight:700;margin-bottom:4px">${t}</div><div class="modelo">${vw(k)}</div></div>`).join('')}</div>
+${pz.length ? `<h3 style="margin:14px 0 6px">Piezas para cortar</h3><table><tr><th>Perfil</th><th>Para qué</th><th class="n">Largo</th><th class="n">Cant.</th><th>Ángulo</th></tr>${pz.map(x => `<tr><td>${esc(mat(x.mat)?.nombre || '—')}</td><td>${esc(x.desc || '')}</td><td class="n">${fm2(x.largo)} m</td><td class="n">${x.cant}</td><td>${angTxt(x.ang).replace(/\./g, ',')}</td></tr>`).join('')}</table>` : ''}
+${un.length ? `<h3 style="margin:14px 0 6px">Otros materiales</h3><table>${un.map(x => `<tr><td>${esc(mat(x.mat)?.nombre || '—')}</td><td>${esc(x.desc || '')}</td><td class="n">${fm2(x.cant).replace(/,00$/, '')}</td></tr>`).join('')}</table>` : ''}
+${p.notas ? `<div class="note" style="margin-top:10px">${esc(p.notas)}</div>` : ''}
+<div class="mut sm" style="margin-top:12px">Verificá las medidas en obra antes de cortar.</div></div>`;
+}
 function cardVista(p) {
   const tiene3d = cajas(p).length > 0;
   if (!tiene3d) return `<div class="cd modelo"><h3>Así queda</h3>${dibujo(dibDe(p), 280, 160)}</div>`;
   const v2 = ui.v2d;
   return `<div class="cd modelo"><div class="row" style="margin-bottom:8px"><h3 style="margin:0" class="sp">Así queda</h3><div class="tabs" style="margin:0"><a data-act="vista" data-v="3d" class="${!v2 ? 'on' : ''}">3D</a><a data-act="vista" data-v="2d" class="${v2 ? 'on' : ''}">Dibujo</a></div></div>
 ${v2 ? dibujo(dibDe(p), 280, 160) : `<div class="v3d" data-pid="${p.id}" style="touch-action:none;user-select:none;-webkit-user-select:none">${vistaPlano(p, vistaDe(p))}</div>`}
-${v2 ? '' : `<div class="tabs v3b" style="margin:8px 0 4px"><a data-act="vc" data-v="arriba">Superior</a><a data-act="vc" data-v="frente">Frontal</a><a data-act="vc" data-v="derecha">Lateral</a><a data-act="vc" data-v="se">Isométrica</a><a data-act="vz" data-v="0.8">−</a><a data-act="vz" data-v="1.25">＋</a><a data-act="vz" data-v="ajustar">⤢ Ajustar</a></div><div class="mut sm">Un dedo gira la vista. Dos dedos la mueven y, pellizcando, acercan o alejan. Tocá el cubo para ver de arriba, de frente o de costado. Doble toque la ajusta.</div>`}</div>`;
+${v2 ? '' : `<div class="tabs v3b" style="margin:8px 0 4px"><a data-act="vc" data-v="arriba">Superior</a><a data-act="vc" data-v="frente">Frontal</a><a data-act="vc" data-v="derecha">Lateral</a><a data-act="vc" data-v="se">Isométrica</a><a data-act="vz" data-v="0.8">−</a><a data-act="vz" data-v="1.25">＋</a><a data-act="vz" data-v="ajustar">⤢ Ajustar</a><a data-act="vper" class="${vistaDe(p).persona !== false ? 'on' : ''}">Persona 1,70 m</a><a data-go="hojaplano/${p.id}">📐 Hoja de plano</a></div><div class="mut sm">Un dedo gira la vista. Dos dedos la mueven y, pellizcando, acercan o alejan. Tocá el cubo para ver de arriba, de frente o de costado. Doble toque la ajusta.</div>`}</div>`;
 }
 
 /* ----- retazos ----- */
