@@ -1,7 +1,7 @@
-/* Presupuestos Herrería · v0.6.0
+/* Presupuestos Herrería · v0.6.1
    Los datos quedan guardados en este dispositivo (IndexedDB) hasta que se conecte una base de datos. */
 'use strict';
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(+n || 0).toLocaleString('es-UY');
@@ -1113,7 +1113,7 @@ function vistaPlano(p, v, W = 340, H = 280, o = {}) {
   const per = v.persona !== false, PB = [];
   if (per) {
     const px = x1 + M * 0.1 + 0.5, py = y0 + DY / 2 - 0.11, f = (x, y, z, sx, sy, sz) => PB.push([px + x, py + y, z, sx, sy, sz, 'persona']);
-    f(0.04, 0.03, 0, 0.13, 0.16, 0.82); f(0.23, 0.03, 0, 0.13, 0.16, 0.82); f(0, 0, 0.82, 0.4, 0.22, 0.6); f(-0.1, 0.05, 0.8, 0.09, 0.12, 0.6); f(0.41, 0.05, 0.8, 0.09, 0.12, 0.6); f(0.15, 0.06, 1.42, 0.1, 0.1, 0.05); f(0.09, 0.01, 1.47, 0.22, 0.2, 0.23);
+    f(-0.08, 0.01, 0, 0.56, 0.2, 1.7); // solo para encuadrar: la figura se dibuja de frente a la cámara
   }
   const xr = per ? x1 + M * 0.1 + 1.1 : x1, HZ = Math.max(DZ, per ? 1.7 : 0);
   const gx0 = x0, gx1 = x0 + Math.ceil((xr - x0) * 1.06 / paso) * paso, gy0 = y0, gy1 = y0 + Math.ceil(Math.max(DY, M * 0.35) * 1.15 / paso) * paso;
@@ -1140,7 +1140,7 @@ function vistaPlano(p, v, W = 340, H = 280, o = {}) {
   });
   // modelo en líneas
   const caras = [];
-  for (const [x, y, z, sx, sy, sz, cc] of B.concat(PB)) {
+  for (const [x, y, z, sx, sy, sz, cc] of B) {
     const vt = [[x, y, z], [x + sx, y, z], [x + sx, y + sy, z], [x, y + sy, z], [x, y, z + sz], [x + sx, y, z + sz], [x + sx, y + sy, z + sz], [x, y + sy, z + sz]].map(q => pr(...q));
     for (const [ix, n] of [[[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[1, 2, 6, 5], [1, 0, 0]], [[3, 0, 4, 7], [-1, 0, 0]], [[4, 5, 6, 7], [0, 0, 1]], [[3, 2, 1, 0], [0, 0, -1]]]) {
       const nr = [n[0] * ca - n[1] * sa, n[0] * sa + n[1] * ca, n[2]];
@@ -1149,8 +1149,8 @@ function vistaPlano(p, v, W = 340, H = 280, o = {}) {
     }
   }
   caras.sort((u, w) => w[0] - u[0]);
+  if (per) s += persona2d(PB[0][0] + 0.28, PB[0][1] + 0.1, pr, k, ox, oy, ce);
   s += caras.map(([, pts, h]) => `<polygon points="${pts.map(P).join(' ')}" fill="${h ? 'rgba(255,200,87,.16)' : 'rgba(255,255,255,.07)'}" stroke="${h ? '#FFC857' : '#fff'}" stroke-width=".6" stroke-linejoin="round"/>`).join('');
-  if (per) { const q = pr(PB[4][0] + 0.12, PB[6][1] + 0.1, 1.62); s += `<text x="${(q[0] * k + ox + 4).toFixed(1)}" y="${(q[1] * k + oy).toFixed(1)}" fill="#FFC857" font-size="10" font-weight="700" text-anchor="start" dominant-baseline="middle" paint-order="stroke" stroke="#123A66" stroke-width="3">Persona 1,70 m</text>`; }
   // cotas
   const m = v2 => fm2(v2).replace(/,00$/, '') + ' m', off = M * 0.12;
   const cota = (A, Bp, d, txt) => {
@@ -1180,6 +1180,18 @@ function vistaPlano(p, v, W = 340, H = 280, o = {}) {
     s += `<g data-act="vc" data-v="inicio" style="cursor:pointer"><circle cx="${W - 82}" cy="16" r="10" fill="rgba(255,255,255,.12)"/><path d="M${W - 88} ${17}L${W - 82} ${11}L${W - 76} ${17}M${W - 86} ${16}V${21}H${W - 78}V${16}" fill="none" stroke="#fff" stroke-width="1.4"/></g>`;
   }
   return `<svg viewBox="0 0 ${W} ${H}" style="display:block;border-radius:12px;font-family:Inter,system-ui,sans-serif">${s}</svg>`;
+}
+// persona tipo pictograma (cabeza redonda, brazos separados por una línea fina, piernas con punta redonda), siempre de frente a la cámara
+function persona2d(px, py, pr, k, ox, oy, ce) {
+  const C = '#FFC857', BG = '#123A66', T = q => [q[0] * k + ox, q[1] * k + oy], pie = T(pr(px, py, 0)), cab = T(pr(px, py, 1.7));
+  const txt = (x, y) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${C}" font-size="10" font-weight="700" dominant-baseline="middle" paint-order="stroke" stroke="${BG}" stroke-width="3">Persona 1,70 m</text>`;
+  if (ce < 0.25) { const r = 0.27 * k; return `<circle cx="${cab[0].toFixed(1)}" cy="${cab[1].toFixed(1)}" r="${r.toFixed(1)}" fill="${C}" opacity=".9"/><circle cx="${cab[0].toFixed(1)}" cy="${cab[1].toFixed(1)}" r="${(r * 0.42).toFixed(1)}" fill="none" stroke="${BG}" stroke-width="1.5"/>${txt(cab[0] + r + 4, cab[1])}`; }
+  const h = Math.hypot(cab[0] - pie[0], cab[1] - pie[1]), w = 0.55 * k, sx = w / 188, sy = h / 460, x0 = pie[0] - w / 2, y0 = pie[1] - h, sw = Math.max(1, 5 * Math.min(sx, sy));
+  const X = u => (x0 + u * sx).toFixed(1), Y = v => (y0 + v * sy).toFixed(1), rr = (x, y, ww, hh, rt, rb) => `M${X(x + rt)} ${Y(y)}H${X(x + ww - rt)}Q${X(x + ww)} ${Y(y)} ${X(x + ww)} ${Y(y + rt)}V${Y(y + hh - rb)}Q${X(x + ww)} ${Y(y + hh)} ${X(x + ww - rb)} ${Y(y + hh)}H${X(x + rb)}Q${X(x)} ${Y(y + hh)} ${X(x)} ${Y(y + hh - rb)}V${Y(y + rt)}Q${X(x)} ${Y(y)} ${X(x + rt)} ${Y(y)}Z`;
+  return `<g opacity=".88"><ellipse cx="${X(94)}" cy="${Y(43)}" rx="${(43 * sx).toFixed(1)}" ry="${(43 * sy).toFixed(1)}" fill="${C}"/>
+<path d="${rr(0, 97, 188, 200, 46, 17)} ${rr(43, 240, 103, 220, 0, 26)}" fill="${C}"/>
+<path d="M${X(35)} ${Y(165)}V${Y(300)}M${X(153)} ${Y(165)}V${Y(300)}M${X(94)} ${Y(272)}V${Y(462)}" stroke="${BG}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>
+${txt(x0 + w + 4, y0 + h * 0.3)}</g>`;
 }
 function ln(a, b) { const [x1, y1] = a.split(','), [x2, y2] = b.split(','); return `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`; }
 function redibujar3d(box) { const p = st.presupuestos.find(x => x.id === box.dataset.pid); if (p) box.innerHTML = vistaPlano(p, vistaDe(p)); }
